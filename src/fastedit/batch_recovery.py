@@ -17,6 +17,28 @@ def _sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+def _confined_path(base: Path, value: Any) -> Path | None:
+    if not isinstance(value, str):
+        return None
+    relative = Path(value)
+    if relative.is_absolute() or ".." in relative.parts:
+        return None
+    target = base / relative
+    try:
+        resolved_base = base.resolve(strict=True)
+        resolved = target.resolve(strict=False)
+        if not resolved.is_relative_to(resolved_base):
+            return None
+        current = base
+        for part in relative.parts:
+            current = current / part
+            if current.is_symlink():
+                return None
+        return target
+    except (OSError, RuntimeError):
+        return None
+
+
 def _events(journal: Path) -> list[dict[str, Any]]:
     if not journal.exists():
         return []
@@ -40,18 +62,22 @@ def recover_batch(job_dir: str | Path, root: str | Path) -> dict[str, int]:
             if record.get("type") == "rolled-back":
                 counts["rolled_back"] += 1
                 continue
-            if record.get("type") == "rollback-prepared":
-                source = root_path / relative
-                if _sha(source.read_bytes()) == record.get("original_sha256"):
-                    _event(job / JOURNAL_NAME, {"type": "rolled-back", "path": relative})
-                    counts["rolled_back"] += 1
-                    continue
+            source = _confined_path(root_path, relative)
+            if source is None:
+                counts["refused"] += 1
+                continue
+            if not source.is_file():
+                counts["refused"] += 1
+                continue
+            if record.get("type") == "rollback-prepared" and source.is_file() and _sha(source.read_bytes()) == record.get("original_sha256"):
+                _event(job / JOURNAL_NAME, {"type": "rolled-back", "path": relative})
+                counts["rolled_back"] += 1
+                continue
             if record.get("type") not in {"applied", "prepared", "rollback-prepared"}:
                 continue
-            source = root_path / relative
             backup_rel = record.get("backup")
             original_hash, output_hash, mode = record.get("original_sha256"), record.get("output_sha256"), record.get("mode")
-            if not backup_rel or not original_hash or not output_hash or mode is None:
+            if not isinstance(mode, int) or isinstance(mode, bool) or mode < 0 or mode > 0o7777:
                 counts["refused"] += 1
                 continue
             with ExitStack() as stack:
@@ -62,8 +88,11 @@ def recover_batch(job_dir: str | Path, root: str | Path) -> dict[str, int]:
                 if _sha(current) != output_hash:
                     counts["refused"] += 1
                     continue
-                backup = (job / backup_rel).resolve(strict=True)
-                if not backup.is_relative_to(job) or _sha(backup.read_bytes()) != original_hash:
+                backup = _confined_path(job, backup_rel)
+                if backup is None or not backup.is_file():
+                    counts["failed"] += 1
+                    continue
+                if _sha(backup.read_bytes()) != original_hash:
                     counts["failed"] += 1
                     continue
                 original = backup.read_bytes()

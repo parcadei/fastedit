@@ -67,6 +67,61 @@ def test_cancel_before_run_writes_nothing(tmp_path: Path) -> None:
     assert not (plan.parent / "originals").exists()
 
 
+def test_tampered_relative_path_refuses_rollback(tmp_path: Path) -> None:
+    root, plan, source = setup_job(tmp_path)
+    assert run_batch(plan, root)["applied"] == 1
+    decoy = tmp_path / "outside.txt"
+    decoy.write_bytes(b"decoy")
+    journal = plan.parent / "journal.jsonl"
+    events = [json.loads(line) for line in journal.read_text().splitlines()]
+    applied = next(event for event in events if event.get("type") == "applied")
+    prepared = next(event for event in events if event.get("type") == "prepared")
+    assert prepared.get("original_sha256") and prepared.get("output_sha256")
+    prepared["path"] = "../outside.txt"
+    applied["path"] = "../outside.txt"
+    journal.write_text("".join(json.dumps(event) + "\n" for event in events))
+
+    result = recover_batch(plan.parent, root)
+    assert result["refused"] == 1
+    assert decoy.read_bytes() == b"decoy"
+    assert source.read_bytes() == b"new"
+
+
+def test_tampered_absolute_path_refuses_rollback(tmp_path: Path) -> None:
+    root, plan, source = setup_job(tmp_path)
+    assert run_batch(plan, root)["applied"] == 1
+    decoy = tmp_path / "outside.txt"
+    decoy.write_bytes(b"decoy")
+    journal = plan.parent / "journal.jsonl"
+    events = [json.loads(line) for line in journal.read_text().splitlines()]
+    applied = next(event for event in events if event.get("type") == "applied")
+    prepared = next(event for event in events if event.get("type") == "prepared")
+    assert prepared.get("original_sha256") and prepared.get("output_sha256")
+    prepared["path"] = str(decoy)
+    applied["path"] = str(decoy)
+    journal.write_text("".join(json.dumps(event) + "\n" for event in events))
+
+    result = recover_batch(plan.parent, root)
+    assert result["refused"] == 1
+    assert decoy.read_bytes() == b"decoy"
+    assert source.read_bytes() == b"new"
+
+
+def test_symlinked_backup_outside_job_fails_recovery(tmp_path: Path) -> None:
+    root, plan, source = setup_job(tmp_path)
+    assert run_batch(plan, root)["applied"] == 1
+    decoy = tmp_path / "outside-backup.bak"
+    decoy.write_bytes(b"decoy")
+    backup = next((plan.parent / "originals").glob("*.bak"))
+    backup.unlink()
+    backup.symlink_to(decoy)
+
+    result = recover_batch(plan.parent, root)
+    assert result["failed"] == 1
+    assert decoy.read_bytes() == b"decoy"
+    assert source.read_bytes() == b"new"
+
+
 def test_corrupt_backup_fails_recovery(tmp_path: Path) -> None:
     root, plan, source = setup_job(tmp_path)
     run_batch(plan, root)

@@ -98,9 +98,13 @@ def iter_files(job: JobSpec) -> Iterator[Path]:
     root = job.root.resolve(strict=True)
     pending = [root]
     seen: set[tuple[int, int]] = set()  # prevent hard-link duplicate processing
-    git_repo = subprocess.run(["git", "-C", str(root), "rev-parse", "--show-toplevel"],
-                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                              shell=False, timeout=30, check=False).returncode == 0
+    try:
+        repo = subprocess.run(["git", "-C", str(root), "rev-parse", "--show-toplevel"],
+                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                              text=True, shell=False, timeout=30, check=False)
+        git_repo = repo.returncode == 0 and Path(repo.stdout.strip()).resolve() == root
+    except (OSError, subprocess.TimeoutExpired):
+        git_repo = False
     while pending:
         directory = pending.pop()
         try:
