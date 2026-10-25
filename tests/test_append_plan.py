@@ -43,6 +43,27 @@ def test_member_opt_in_and_invalid_refusal(tmp_path: Path) -> None:
         plan_append_file(path, "not a pair", placement="as-last-member")
 
 
+def test_default_json_append_refuses_closed_root_with_guidance(tmp_path: Path) -> None:
+    path = tmp_path / "data.json"
+    path.write_text('{"a": 1}', encoding="utf8")
+    with pytest.raises(AppendPlanError, match="--as-last-member"):
+        plan_append_file(path, '"b": 2')
+
+
+def test_default_python_append_refuses_main_guard_with_guidance(tmp_path: Path) -> None:
+    path = tmp_path / "script.py"
+    path.write_text('def main():\n    return 0\n\nif __name__ == "__main__":\n    main()\n', encoding="utf8")
+    with pytest.raises(AppendPlanError, match="--as-last-member"):
+        plan_append_file(path, "print('after guard')")
+
+
+def test_default_markdown_append_allows_complete_fenced_block(tmp_path: Path) -> None:
+    path = tmp_path / "document.md"
+    path.write_text("# Example\n\n```python\nprint('hello')\n```\n", encoding="utf8")
+    plan = plan_append_file(path, "More text")
+    assert plan.accepted
+
+
 def test_token_budget_includes_instruction_and_payload(tmp_path: Path) -> None:
     path = tmp_path / "x"
     path.write_text("tail", encoding="utf8")
@@ -133,3 +154,61 @@ def test_large_file_reads_are_bounded(
     assert reads
     assert all(0 <= size <= max(65536, cap) for size in reads)
     assert len(plan.input_context) <= cap
+
+
+def test_prologue_shebang_and_coding_offset_is_exact(tmp_path: Path) -> None:
+    path = tmp_path / "script.py"
+    source = b"#!/usr/bin/env python\n# coding: utf-8\nbody\n"
+    path.write_bytes(source)
+    plan = plan_prepend_file(path, "insert", after_prologue=True)
+    assert plan.insertion_offset == len(b"#!/usr/bin/env python\n# coding: utf-8\n")
+
+
+def test_prologue_bom_and_closed_frontmatter_offset(tmp_path: Path) -> None:
+    path = tmp_path / "document.md"
+    source = b"\xef\xbb\xbf---\ntitle: Example\n---\nbody\n"
+    path.write_bytes(source)
+    plan = plan_prepend_file(path, "insert", after_prologue=True)
+    assert plan.insertion_offset == len(b"\xef\xbb\xbf---\ntitle: Example\n---\n")
+
+
+def test_prologue_refuses_missing_frontmatter_closer(tmp_path: Path) -> None:
+    path = tmp_path / "document.md"
+    path.write_bytes(b"---\ntitle: Example\nbody\n")
+    with pytest.raises(AppendPlanError, match="Unterminated frontmatter"):
+        plan_prepend_file(path, "insert", after_prologue=True)
+
+
+def test_plain_prologue_offset_is_zero(tmp_path: Path) -> None:
+    path = tmp_path / "plain.txt"
+    path.write_bytes(b"plain content\n")
+    plan = plan_prepend_file(path, "insert", after_prologue=True)
+    assert plan.insertion_offset == 0
+
+
+@pytest.mark.parametrize(
+    ("source", "payload", "expected", "mode"),
+    [
+        ('{"a": 1}', '"b": 2', b'{"a": 1, "b": 2}', "json-object-member"),
+        ("[1]", "2", b"[1, 2]", "json-array-value"),
+        ('{\n  "a": 1\n}', '"b": 2', b'{\n  "a": 1,\n  "b": 2\n}', "json-object-member"),
+        ('[\n  1\n]', '2', b'[\n  1,\n  2\n]', "json-array-value"),
+    ],
+)
+def test_as_last_member_nonempty_inserts_before_closer_with_comma(
+    tmp_path: Path, source: str, payload: str, expected: bytes, mode: str
+) -> None:
+    path = tmp_path / "data.json"
+    path.write_text(source, encoding="utf-8")
+    plan = plan_append_file(path, payload, placement="as-last-member")
+    source_bytes = source.encode("utf-8")
+    offset = len(source_bytes[:-1].rstrip())
+    assert plan.insertion_offset == offset
+    assert plan.placement_mode == mode
+    assert (
+        source_bytes[: plan.insertion_offset]
+        + plan.separator
+        + payload.encode()
+        + source_bytes[plan.insertion_offset :]
+        == expected
+    )

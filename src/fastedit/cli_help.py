@@ -185,7 +185,7 @@ COMMANDS: tuple[Command, ...] = (
                 ("append", "notes.txt", "--content", "Added line"),
                 (
                     "Uses the local merge model to place content at the file boundary;",
-                    "files over 8 MiB are refused. Structural opt-ins are not yet integrated.",
+                    "Plain-text boundaries stream; structured boundaries and batch files are capped at 8 MiB.",
                     "--timeout, --cache-dir, --model-path and --max-attempts tune execution.",
                 ),
             ),
@@ -199,7 +199,7 @@ COMMANDS: tuple[Command, ...] = (
                 ("prepend", "notes.txt", "--content", "Added line"),
                 (
                     "Uses the local merge model to place content at the file boundary;",
-                    "files over 8 MiB are refused. Structural opt-ins are not yet integrated.",
+                    "Plain-text boundaries stream; structured boundaries and batch files are capped at 8 MiB.",
                     "--timeout, --cache-dir, --model-path and --max-attempts tune execution.",
                 ),
             ),

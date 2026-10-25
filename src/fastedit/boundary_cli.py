@@ -6,6 +6,8 @@ from pathlib import Path
 
 from . import cli
 
+MEMBER_PLACEMENTS = {".json": "as-last-member", ".py": "python-main-guard"}
+
 
 def _local_model_path(explicit: str | None) -> Path:
     """Resolve an installed model read-only; boundary commands never download."""
@@ -41,6 +43,10 @@ def add_boundary_parser(subparsers) -> None:
         parser.add_argument("--cache-dir", help="Model cache directory")
         parser.add_argument("--timeout", type=float, default=60)
         parser.add_argument("--max-attempts", type=int, default=3)
+        if operation == "append":
+            parser.add_argument("--as-last-member", action="store_true")
+        else:
+            parser.add_argument("--after-prologue", action="store_true")
         parser.set_defaults(operation=operation, _handler=cmd_boundary)
 
 
@@ -62,9 +68,16 @@ def cmd_boundary(args) -> None:
         model_path = _local_model_path(args.model_path)
         cache_dir = args.cache_dir or str(Path.home() / ".cache/fastedit")
         from .inference.boundary_edit import edit_boundary
+        placement = None
+        if getattr(args, "as_last_member", False):
+            placement = MEMBER_PLACEMENTS.get(Path(args.file).suffix.lower())
+            if placement is None:
+                raise ValueError("unsupported --as-last-member")
+        after_prologue = getattr(args, "after_prologue", False)
         result = edit_boundary(
             args.file, payload, args.operation, model_path=str(model_path),
             cache_dir=cache_dir, timeout_s=args.timeout, max_attempts=args.max_attempts,
+            placement=placement, after_prologue=after_prologue,
         )
     except (
         ValueError,

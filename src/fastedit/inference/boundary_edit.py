@@ -29,6 +29,14 @@ def _expected_insert(plan: BoundaryEditPlan) -> bytes:
     encoding = "utf-8" if plan.encoding == "utf-8-sig" else plan.encoding
     payload = plan.requested_payload.replace("\r\n", "\n").replace("\r", "\n").replace("\n", plan.eol).encode(encoding)
     eol = plan.eol.encode("ascii")
+    if plan.placement_mode in {"json-object-member", "json-array-value"}:
+        return plan.separator + payload
+    if plan.placement_mode in {"json-object-member", "json-array-value"}:
+        return plan.separator + payload
+    if plan.placement_mode in {"json-object", "json-array"}:
+        return eol + payload
+    if plan.placement_mode == "python-main-guard":
+        return payload.rstrip(b"\r\n") + eol * 2
     if plan.operation == "append":
         prefix = b"" if plan.source_size == 0 or plan.final_newline else eol
         wants_final_newline = plan.final_newline or plan.source_size == 0
@@ -42,14 +50,16 @@ def _expected_insert(plan: BoundaryEditPlan) -> bytes:
 
 def _model_candidate(plan: BoundaryEditPlan, diagnostic: str | None, model_path: str, cache_dir: str,
                      timeout_s: float, max_input_tokens: int, reserve_output_tokens: int) -> bytes:
-    context = plan.input_context.decode("utf-8-sig" if plan.encoding == "utf-8-sig" else plan.encoding)
-    payload = plan.requested_payload.replace("\r\n", "\n").replace("\r", "\n").replace("\n", plan.eol)
-    eol = plan.eol
-    if plan.operation == "prepend":
-        snippet = payload + (eol if plan.source_size else "") + context
-    else:
-        separator = eol if plan.source_size and not plan.final_newline else ""
-        snippet = context + separator + payload
+    context_bytes = plan.input_context
+    local_offset = plan.insertion_offset - plan.context_offset
+    snippet_bytes = context_bytes[:local_offset] + _expected_insert(plan) + context_bytes[local_offset:]
+    transport_codec = (
+        "utf-8-sig" if plan.encoding == "utf-8-sig" and plan.context_offset == 0
+        else "utf-8" if plan.encoding == "utf-8-sig"
+        else plan.encoding
+    )
+    context = context_bytes.decode(transport_codec)
+    snippet = snippet_bytes.decode(transport_codec)
     request = {
         "original_context": context, "snippet": snippet, "language": None,
         "model_path": model_path, "cache_dir": cache_dir,
@@ -60,10 +70,17 @@ def _model_candidate(plan: BoundaryEditPlan, diagnostic: str | None, model_path:
     merged = response.get("merged_code")
     if not isinstance(merged, str):
         raise TypeError("model worker returned no merged_code")
-    if (plan.context_offset + len(plan.input_context) == plan.source_size and plan.final_newline
+    if (plan.context_offset + len(context_bytes) == plan.source_size and plan.final_newline
             and not merged.endswith(("\n", "\r"))):
         merged += plan.eol
-    return merged.encode(plan.encoding)
+    encoding = "utf-8" if plan.encoding == "utf-8-sig" else plan.encoding
+    encoded = merged.encode(encoding)
+    if plan.encoding == "utf-8-sig" and plan.context_offset == 0:
+        if merged.startswith("\ufeff"):
+            raise ValueError("model response contains an unexpected duplicate BOM")
+        encoded = b"\xef\xbb\xbf" + encoded
+    return encoded
+
 
 
 def edit_boundary(path, payload, operation, placement: str | None = None, after_prologue=False, generate=None,
@@ -74,8 +91,8 @@ def edit_boundary(path, payload, operation, placement: str | None = None, after_
         raise ValueError("operation must be append or prepend")
     if placement is None:
         placement = "eof" if operation == "append" else "bof"
-    if placement != ("eof" if operation == "append" else "bof"):
-        raise ValueError("Only EOF append and BOF prepend are currently supported")
+    if placement not in ({"eof", "as-last-member", "json-object", "json-array", "python-main-guard"} if operation == "append" else {"bof"}):
+        raise ValueError("Unsupported placement")
     if generate is None and (not model_path or not cache_dir):
         raise ValueError("model_path and cache_dir are required for the default model")
     if generate is not None and not callable(generate):
@@ -91,8 +108,7 @@ def edit_boundary(path, payload, operation, placement: str | None = None, after_
                                   context_byte_cap=1024, after_prologue=after_prologue)
         if not plan.accepted:
             raise ValueError(plan.refusal)
-        if plan.placement_mode != placement:
-            raise ValueError("Structural placements are not supported by boundary persistence")
+
         if plan.source_size > 8 * 1024 * 1024:
             if target.suffix.lower() not in {".txt", ".log"}:
                 raise ValueError("Boundary edits above 8 MiB are refused until streaming backup integration")

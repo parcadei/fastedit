@@ -13,6 +13,14 @@ from typing import Literal
 
 Operation = Literal["append", "prepend"]
 
+_DEFAULT_END_GUARDS = {
+    ".json": lambda text: bool(text.strip()) and text.rstrip().endswith(("}", "]")),
+    ".py": lambda text: re.search(
+        r"(?m)^[ \t]*if\s+__name__\s*==\s*(['\"])__main__\1\s*:[^\n]*(?:\n|$)(?:(?:[ \t]+[^\n]*(?:\n|$))|(?:[ \t]*\n))*\Z",
+        text,
+    ) is not None,
+}
+
 
 @dataclass(frozen=True, slots=True)
 class BoundaryEditPlan:
@@ -86,6 +94,41 @@ def _payload(payload: str, limit: int) -> bytes:
     return encoded
 
 
+def _prologue_end(raw: bytes, encoding: str) -> int:
+    """Return byte offset after the source prologue, refusing incomplete headers."""
+    if encoding not in ("utf-8", "utf-8-sig"):
+        raise AppendPlanError("Cannot safely locate prologue in non-UTF-8 source")
+    start = 3 if raw.startswith(b"\xef\xbb\xbf") else 0
+    lines = raw[start:].splitlines(keepends=True)
+    if not lines:
+        return start
+    first = lines[0].decode("utf-8")
+    if first.startswith("---") and first.rstrip("\r\n") == "---":
+        offset = start + len(lines[0])
+        for line in lines[1:]:
+            offset += len(line)
+            if line.rstrip(b"\r\n") in (b"---", b"..."):
+                return offset
+        raise AppendPlanError("Unterminated frontmatter in bounded context")
+    index = 0
+    if first.startswith("#!"):
+        index = 1
+        if len(lines) < 2:
+            raise AppendPlanError("Prologue extends beyond bounded context")
+    if len(lines) > index and re.match(r"^\s*#.*coding[:=]", lines[index].decode("utf-8")):
+        offset = start + (len(lines[0]) if index == 1 else 0)
+        if index == 1 and len(lines) < 2:
+            raise AppendPlanError("Prologue extends beyond bounded context")
+        if index == 0:
+            offset += len(lines[0])
+        else:
+            offset += len(lines[1])
+        return offset
+    if first.startswith("#!"):
+        return start + len(lines[0])
+    return start
+
+
 def _closed_fences(text: str) -> bool:
     opened: tuple[str, int] | None = None
     for line in text.splitlines():
@@ -113,6 +156,7 @@ def _build_plan(
     instruction: str,
     after_prologue: bool,
     source_stat: os.stat_result | None,
+    source_suffix: str | None = None,
 ) -> BoundaryEditPlan:
     if context_byte_cap <= 0:
         raise ValueError("context_byte_cap must be positive")
@@ -239,9 +283,22 @@ def _build_plan(
         "python-main-guard",
     ):
         raise AppendPlanError(f"Unsupported placement: {placement}")
+    if operation == "append" and placement == "eof" and source_suffix:
+        classifier = _DEFAULT_END_GUARDS.get(source_suffix.lower())
+        if classifier is not None and classifier(text):
+            guidance = "--as-last-member"
+            raise AppendPlanError(f"Default append refused: source ends with a protected structural guard; use {guidance}")
+
     mode = placement
+    json_structural = False
+    root = None
     insertion = size if operation == "append" else (3 if bom else 0)
+    if operation == "prepend" and after_prologue:
+        stream.seek(0)
+        prologue_source = stream.read(min(context_byte_cap, size))
+        insertion = _prologue_end(prologue_source, encoding)
     if placement in ("as-last-member", "json-object", "json-array"):
+        json_structural = True
         if size > context_byte_cap or offset:
             raise AppendPlanError(
                 "JSON structural placement exceeds context bound; increase context_byte_cap"
@@ -250,6 +307,17 @@ def _build_plan(
             root = json.loads(text)
         except json.JSONDecodeError as exc:
             raise AppendPlanError("Invalid JSON root") from exc
+        if placement == "as-last-member":
+            if isinstance(root, list):
+                try:
+                    json.loads(payload)
+                except json.JSONDecodeError as exc:
+                    raise AppendPlanError("Invalid JSON array value payload") from exc
+                mode = "json-array-value"
+            elif not isinstance(root, dict):
+                raise AppendPlanError("JSON root must be an object or array")
+            else:
+                placement = "json-object"
         if placement == "json-array":
             try:
                 json.loads(payload)
@@ -258,7 +326,7 @@ def _build_plan(
             if not isinstance(root, list):
                 raise AppendPlanError("JSON root must be an array")
             mode = "json-array-value"
-        else:
+        elif placement == "json-object":
             try:
                 members = json.loads("{" + payload + "}")
             except json.JSONDecodeError as exc:
@@ -271,17 +339,30 @@ def _build_plan(
             if key in root:
                 raise AppendPlanError("Duplicate JSON object key")
             mode = "json-object-member"
-        insertion = len(text.rstrip().encode(encoding)) - 1
+        closer = len(text.rstrip()) - 1
+        boundary = closer
+        while boundary > 0 and text[boundary - 1].isspace():
+            boundary -= 1
+        insertion = offset + len(text[:boundary].encode("utf-8" if encoding == "utf-8-sig" else encoding)) + (3 if bom and offset == 0 else 0)
     if placement == "python-main-guard":
-        if not re.search(r"(?m)^\s*if\s+__name__\s*==\s*(['\"])__main__\1\s*:", text):
+        guard = re.search(r"(?m)^[ \t]*if\s+__name__\s*==\s*(['\"])__main__\1\s*:", text)
+        if guard is None:
             raise AppendPlanError("No supported Python main guard in bounded context")
+        bom_bytes = 3 if bom and offset == 0 else 0
+        insertion = offset + bom_bytes + len(text[:guard.start()].encode("utf-8"))
         mode = "python-main-guard"
-    eol = "\r\n" if b"\r\n" in raw else "\n"
-    final_newline = raw.endswith((b"\n", b"\r"))
+    final_newline = size > 0 and raw.endswith((b"\n", b"\r"))
+    eol = "\r\n" if "\r\n" in text else "\r" if "\r" in text and "\n" not in text else "\n"
+    multiline = "\n" in text or "\r" in text
+    member_indent = ""
+    if json_structural and root and multiline:
+        lines = text.splitlines()
+        member_indent = next((line[:len(line) - len(line.lstrip(" \t"))] for line in reversed(lines[:-1]) if line.strip()), "  ")
     separator = (
-        (b"" if size == 0 or final_newline else eol.encode())
-        if operation == "append"
-        else (eol.encode() if size else b"")
+        (b"," + eol.encode() + member_indent.encode() if root and multiline else b", " if root else b"")
+        if json_structural
+        else ((b"" if size == 0 or final_newline else eol.encode())
+              if operation == "append" else (eol.encode() if size else b""))
     )
     return BoundaryEditPlan(
         raw,
@@ -333,6 +414,7 @@ def plan_boundary_file(
                 instruction=instruction,
                 after_prologue=after_prologue,
                 source_stat=stat,
+                source_suffix=Path(path).suffix,
             )
     except FileNotFoundError as exc:
         raise AppendPlanError("Target does not exist; use create first") from exc

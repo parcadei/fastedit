@@ -20,14 +20,10 @@ description: >-
   matter.
 license: MIT
 ---
-
 # fastedit — write only the change
-
 `fastedit` is AST-aware code editing: tree-sitter finds the target symbol by
 name, so there is no old code to repeat back. The CLI is the primary surface.
-
-## Core idea
-
+## Core
 - **You write ONLY the change** — `--after SYMBOL` / `--replace SYMBOL` target
   the function, class or method by name; `--replace` auto-preserves the signature.
 - **Preserve by default (GIGO)** — input defects are preserved byte-exact unless
@@ -35,44 +31,33 @@ name, so there is no old code to repeat back. The CLI is the primary surface.
   that introduces new parse errors is refused.
 - **Fail loud** — every refusal (unknown symbol, unmatched marker, lock conflict,
   parse regression) is a clear non-zero exit; the file is left unchanged.
-
 ## Quickstart
-
 ```bash
 scripts/install-dev.sh
 fastedit pull --model mlx-8bit
 fastedit doctor
 ```
-
 `install-dev.sh` is the fork's one installer (extras, grammars, model; `--dev`
 for editable). `pull` downloads the ~3 GB merge model once — `mlx-8bit` on
 Apple Silicon, `bf16` on Linux/GPU. External server instead of a local model:
 `fastedit edit ... --backend vllm --api-base http://localhost:1234/v1` (or env:
 `FASTEDIT_BACKEND=vllm FASTEDIT_VLLM_API_BASE=http://localhost:1234/v1`).
-
 ## The three edit modes
-
 Every edit targets a symbol fastedit finds by name with tree-sitter.
-
 1. **`--after SYMBOL`** — insert the snippet verbatim below the symbol.
    0 tokens, instant.
-
 ```bash
 fastedit edit app.py --after main --snippet 'def health_check(): return "ok"'
 ```
-
 2. **`--replace SYMBOL`** (deterministic) — snippet lines matching the original
    act as context anchors; new lines are spliced between them. 0 tokens,
    instant. Handles ~74% of real edits.
-
 ```bash
 fastedit edit app.py --replace process --snippet 'def process(data): return transform(data)'
 ```
-
 3. **`--replace SYMBOL`** (model) — when anchors cannot resolve the edit, a
    1.7B merge model rewrites just the ~35-line chunk around the symbol.
    ~40 tokens, <1s.
-
 ```bash
 fastedit edit api.py --replace process --snippet '
     try:
@@ -81,15 +66,12 @@ fastedit edit api.py --replace process --snippet '
         return {"error": str(e)}
 '
 ```
-
 ## Snippet idioms
-
 - Keep-marker `# ... existing code ...` (short form `#...`; `// ...` in C-family)
   means "keep the untouched lines that belong here". Honored only where an
   anchor line matches the original body — an unmatched marker is refused, never
   guessed.
 - Wrap shape — a couple of real anchor lines plus keep-markers:
-
 ```bash
 fastedit edit src/app.py --replace handle_request --snippet '
     validate(data)
@@ -97,7 +79,6 @@ fastedit edit src/app.py --replace handle_request --snippet '
     logger.info("done")
 '
 ```
-
 - Full replacement — the snippet IS the new symbol, definition line included
   (also how you rename via `--replace`); a body-only snippet is refused for
   definition targets: it would delete the signature. `--snippet @file.py`
@@ -106,17 +87,18 @@ fastedit edit src/app.py --replace handle_request --snippet '
   file is auto-read from it (stderr note) — pass `--snippet-is-literal` to use
   the text verbatim. Same `@file`/`-`/`--content-is-literal` convention applies
   to `create --content`.
-
 ## Commands
-
 | Command | Purpose |
 |---|---|
 | `read <file>` | Structure: full content (small files) or symbol map with line ranges |
 | `search <query> [path]` | Symbols, references, regex or hybrid matches (`--mode`, `--top-k`) |
 | `diff <file>` | Unified diff vs a pre-edit backup (read-only). `--base last` (default) = the NEWEST backup, i.e. the last edit's change; `--base all` = every change still in the undo history — loss detection across edits |
 | `edit <file>` | One edit: `--after` / `--replace SYMBOL` (auto-reindented to the target's level; `--indent N` overrides) + `--snippet`; hermetic 0-token primitives: `--insert-after`/`--insert-before LITERAL`, `--replace-literal LITERAL` (repeated lines: `#N` suffix or `--occurrence N`), `--lines FROM:TO --delete` (pure deletion) and `--lines FROM:TO --snippet '...'` (line-range replace) |
-| `batch-edit <file>` | Ordered edits to ONE file: `--edits` JSON list (`-` for stdin) |
+| `batch-edit <file>` | Ordered edits to ONE file: `--edits` JSON list (`-` for stdin); batch files capped at 8 MiB |
 | `multi-edit` | Edits across files, all-or-nothing: `--file-edits` JSON list |
+| `append <file>` | Add content at the end; model-supervised boundary edit (plain text streams; structured files capped at 8 MiB) |
+| `prepend <file>` | Add content at the start; model-supervised boundary edit (plain text streams; structured files capped at 8 MiB) |
+| `job plan <json>` | Create a deterministic batch job; inspect before apply/resume |
 | `delete <file> <sym>` | Remove a symbol by AST; refuses while cross-file callers exist (`--force` skips the check) |
 | `move <file> <sym>` | Reorder within a file: `--after TARGET` |
 | `rename <file> <old> <new>` | AST-verified rename in one file; strings/comments untouched (`--dry-run`) |
@@ -131,13 +113,9 @@ fastedit edit src/app.py --replace handle_request --snippet '
 | `doctor` | Self-diagnostics: binaries, extras, model cache, MCP config, tldr |
 | `mcp-install` | Write the MCP entry for Claude Code (`--scope user` or `project`) |
 | `init` | One-shot setup: install the fastedit agent skill for your coding agent |
-
 Workflow: `fastedit read` before writing, `--dry-run` where offered, then `fastedit diff` / `fastedit undo` to verify or step back. After SEVERAL edits on one file run `fastedit diff --base all` — the default diff base is the NEWEST backup (the last edit's change), so loss detection across the whole undo history needs `--base all` (base: the OLDEST backup).
-
 ## Validation & retries
-
 Every merged result is checked before anything is written:
-
 - **Relative parse check** — the merged file's tree-sitter diagnostics are
   compared against the original's, never against an absolute "must parse clean"
   ideal. Pre-existing defects elsewhere are preserved traits; only *introduced*
@@ -148,22 +126,17 @@ Every merged result is checked before anything is written:
 - **Retry-until-valid** — a rejected attempt is retried with its failure reason
   appended, up to `FASTEDIT_MAX_RETRIES` attempts (default 8). On exhaustion
   the edit is refused and the file is left unchanged.
-
 ## Concurrency
-
 FastEdit holds a per-file cross-process lock (kernel `flock` under
 `~/.fastedit/locks/`) for the whole read→edit→write window. A second instance
 exits 1 before anything is read or written:
 `another fastedit instance (pid N, running Xs) is editing <path>; wait for it to finish — file unchanged`
 The lock self-releases if the holder crashes; `--force` never bypasses it.
-The stat guard (`file changed on disk since it was read`) covers non-fastedit writers.
 A global governor (slots under `~/.fastedit/limits/`) caps machine-wide the loaded
 merge engines (`max_model_instances`) and concurrent big-file edits (`max_heavy_jobs`)
 across ALL fastedit processes: busy slots queue with a one-line stderr status; past
 `slot_wait_timeout_s` (600s default) it exits 1 — raise limits in `~/.fastedit/limits/limits.json`.
-
 ## Limits & constraints
-
 - The model only ever sees a ~35-line chunk around the edit — never the file.
 - Files >150 lines without a usable AST refuse whole-file merges: include a
   snippet line that matches the file (an anchor) so a window can be located.
@@ -173,9 +146,7 @@ across ALL fastedit processes: busy slots queue with a one-line stderr status; p
   plain-text files need anchors for every edit.
 - Not a formatter or linter (no style normalization, no auto-fixes); not a
   cross-file transaction (a crash mid-write can leave earlier targets written).
-
 ## Troubleshooting
-
 | Error string | Fix |
 |---|---|
 | `another fastedit instance (pid N, running Xs) is editing <path>` | Wait for the holder; the lock self-releases if it dies, then re-run |
@@ -188,13 +159,9 @@ across ALL fastedit processes: busy slots queue with a one-line stderr status; p
 | `literal matches N lines` | The anchor is ambiguous — include more context in the literal, or target the spot with `--lines FROM:TO --delete` |
 | `Model not found locally` | `fastedit pull --model mlx-8bit` (Apple Silicon) or `--model bf16` (Linux/GPU) |
 | anything else | `fastedit doctor` |
-
 ## Install & update
-
 Fork: `scripts/install-dev.sh` (`--revert` back to upstream PyPI).
-Upstream PyPI: `uv tool install 'fastedits[mlx,mcp]'`. Upgrade: `uv tool upgrade fastedits` or re-run the installer.
+Upstream: uv tool install fastedits[mlx,mcp]; upgrade via uv tool upgrade fastedits or the installer.
 Agent skill: `fastedit init` (ships with the installed CLI; global+yes). From a clone:
 `npx --yes skills add "<repo>/skills/fastedit" -g -a claude-code -y`.
-
-MCP: a server also exists — `fastedit mcp-install` writes the entry for Claude Code (12 `fast_*` tools).
-The CLI is the primary surface; this skill's flow is intentional CLI use.
+MCP: `fastedit mcp-install` writes the Claude Code entry (12 `fast_*` tools).

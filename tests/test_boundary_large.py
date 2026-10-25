@@ -122,4 +122,5 @@ def test_real_model_large_append(tmp_path: Path) -> None:
         target,
         original_hash,
         original_size,
+        Path(env["FASTEDIT_BACKUP_DIR"]),
     )
