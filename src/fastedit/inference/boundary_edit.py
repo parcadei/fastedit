@@ -25,6 +25,68 @@ class BoundaryEditResult:
     inserted: bytes
 
 
+def _validate_boundary_syntax(original_bytes: bytes, candidate_bytes: bytes, target_path: str | Path, encoding: str) -> None:
+    from collections import Counter
+
+    from ..lang_attributes import extract_attributes, format_for_path
+    from .boundary_validation import BoundaryValidationError
+
+    path = Path(target_path)
+    codec = "utf-8-sig" if encoding == "utf-8-sig" else encoding
+    original_text = original_bytes.decode(codec)
+    candidate_text = candidate_bytes.decode(codec)
+    fmt = format_for_path(path)
+    if fmt is not None:
+        original_unclosed = Counter(
+            (trait.kind, trait.value)
+            for trait in extract_attributes(original_text, fmt)
+            if trait.kind in {"md_fence_unclosed", "md_frontmatter_unclosed"}
+        )
+        candidate_unclosed = Counter(
+            (trait.kind, trait.value)
+            for trait in extract_attributes(candidate_text, fmt)
+            if trait.kind in {"md_fence_unclosed", "md_frontmatter_unclosed"}
+        )
+        if candidate_unclosed - original_unclosed:
+            raise BoundaryValidationError(
+                f"new unclosed Markdown structure: {candidate_unclosed - original_unclosed}"
+            )
+
+    suffix = path.suffix.lower()
+    if suffix == ".toml":
+        try:
+            tomllib.loads(original_text)
+        except tomllib.TOMLDecodeError:
+            pass
+        else:
+            try:
+                tomllib.loads(candidate_text)
+            except tomllib.TOMLDecodeError as exc:
+                raise BoundaryValidationError(f"candidate is invalid TOML: {exc}") from exc
+    elif suffix == ".json":
+        try:
+            json.loads(original_text)
+        except json.JSONDecodeError:
+            pass
+        else:
+            try:
+                json.loads(candidate_text)
+            except json.JSONDecodeError as exc:
+                raise BoundaryValidationError(f"candidate is invalid JSON: {exc}") from exc
+    else:
+        from ..data_gen.ast_analyzer import detect_language, parse_code
+
+        language = detect_language(path)
+        if language is not None:
+            try:
+                original_tree = parse_code(original_text, language)
+                candidate_tree = parse_code(candidate_text, language)
+            except Exception as exc:
+                raise ValueError(f"tree-sitter validation unavailable for {language}: {exc}") from exc
+            if not original_tree.root_node.has_error and candidate_tree.root_node.has_error:
+                raise BoundaryValidationError(f"candidate has a tree-sitter syntax error ({language})")
+
+
 def _expected_insert(plan: BoundaryEditPlan) -> bytes:
     encoding = "utf-8" if plan.encoding == "utf-8-sig" else plan.encoding
     payload = plan.requested_payload.replace("\r\n", "\n").replace("\r", "\n").replace("\n", plan.eol).encode(encoding)
@@ -138,71 +200,14 @@ def edit_boundary(path, payload, operation, placement: str | None = None, after_
         merged = merge_boundary(original_context, local_offset, expected, call, max_attempts=max_attempts, deadline=deadline)
         if original is None:
             candidate = merged.candidate
-            candidate_text = candidate.decode("utf-8-sig" if plan.encoding == "utf-8-sig" else plan.encoding)
-            original_text = original_context.decode("utf-8-sig" if plan.encoding == "utf-8-sig" else plan.encoding)
         else:
             candidate = original[:plan.context_offset] + merged.candidate + original[plan.context_offset + len(plan.input_context):]
-            candidate_text = candidate.decode("utf-8-sig" if plan.encoding == "utf-8-sig" else plan.encoding)
-            original_text = original.decode("utf-8-sig" if plan.encoding == "utf-8-sig" else plan.encoding)
         if original is None:
             commit_insertion(target, plan.insertion_offset, expected,
                              expected_digest=plan.source_digest, expected_stat=plan.source_stat)
             return BoundaryEditResult(target, merged.attempts, merged.retries, expected)
-        from ..lang_attributes import extract_attributes, format_for_path
-        from .boundary_validation import BoundaryValidationError
+        _validate_boundary_syntax(original, candidate, target, plan.encoding)
 
-        fmt = format_for_path(target)
-        if fmt is not None:
-            from collections import Counter
-
-            original_unclosed = Counter(
-                (trait.kind, trait.value)
-                for trait in extract_attributes(original_text, fmt)
-                if trait.kind in {"md_fence_unclosed", "md_frontmatter_unclosed"}
-            )
-            candidate_unclosed = Counter(
-                (trait.kind, trait.value)
-                for trait in extract_attributes(candidate_text, fmt)
-                if trait.kind in {"md_fence_unclosed", "md_frontmatter_unclosed"}
-            )
-            if candidate_unclosed - original_unclosed:
-                raise BoundaryValidationError(
-                    f"new unclosed Markdown structure: {candidate_unclosed - original_unclosed}"
-                )
-
-        suffix = target.suffix.lower()
-        if suffix == ".toml":
-            try:
-                tomllib.loads(original_text)
-            except tomllib.TOMLDecodeError:
-                pass
-            else:
-                try:
-                    tomllib.loads(candidate_text)
-                except tomllib.TOMLDecodeError as exc:
-                    raise BoundaryValidationError(f"candidate is invalid TOML: {exc}") from exc
-        elif suffix == ".json":
-            try:
-                json.loads(original_text)
-            except json.JSONDecodeError:
-                pass
-            else:
-                try:
-                    json.loads(candidate_text)
-                except json.JSONDecodeError as exc:
-                    raise BoundaryValidationError(f"candidate is invalid JSON: {exc}") from exc
-        else:
-            from ..data_gen.ast_analyzer import detect_language, parse_code
-
-            language = detect_language(target)
-            if language is not None:
-                try:
-                    original_tree = parse_code(original_text, language)
-                    candidate_tree = parse_code(candidate_text, language)
-                except Exception as exc:
-                    raise ValueError(f"tree-sitter validation unavailable for {language}: {exc}") from exc
-                if not original_tree.root_node.has_error and candidate_tree.root_node.has_error:
-                    raise BoundaryValidationError(f"candidate has a tree-sitter syntax error ({language})")
         encoded = candidate.decode(plan.encoding)
         backups = BackupStore()
         _atomic_write(target, encoded, backups=backups, encoding=plan.encoding,

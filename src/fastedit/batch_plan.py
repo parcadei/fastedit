@@ -76,7 +76,7 @@ def create_plan(job: JobSpec, job_dir: str | Path, max_file_size: int = DEFAULT_
         for entry in entries:
             if entry.path not in selected:
                 raise ValueError(f"rename_symbol reference is excluded by include/exclude patterns: {entry.path}")
-        directory.mkdir(parents=True, exist_ok=True)
+        directory.mkdir(parents=True, exist_ok=False)
         metadata = {"version": 1, "root": str(root), "fingerprint": job.fingerprint}
         metadata_bytes = (json.dumps(metadata, sort_keys=True, separators=(",", ":"), ensure_ascii=False) + "\n").encode()
         (directory / JOB_NAME).write_bytes(metadata_bytes)
@@ -107,7 +107,7 @@ def create_plan(job: JobSpec, job_dir: str | Path, max_file_size: int = DEFAULT_
         plan = directory / PLAN_NAME
         plan.write_bytes(body + (json.dumps(footer, sort_keys=True, separators=(",", ":")) + "\n").encode())
         return plan
-    directory.mkdir(parents=True, exist_ok=True)
+    directory.mkdir(parents=True, exist_ok=False)
     metadata = {"version": 1, "root": str(root), "fingerprint": job.fingerprint}
     metadata_bytes = (json.dumps(metadata, sort_keys=True, separators=(",", ":"), ensure_ascii=False) + "\n").encode()
     (directory / JOB_NAME).write_bytes(metadata_bytes)
@@ -158,6 +158,9 @@ def create_plan(job: JobSpec, job_dir: str | Path, max_file_size: int = DEFAULT_
                             raise ValueError("boundary_candidate_mismatch")
                         if not validate_source_hash(root, record):
                             raise ValueError("source_changed_during_boundary_generation")
+                        from .inference.boundary_edit import _validate_boundary_syntax
+
+                        _validate_boundary_syntax(original, candidate, source, codec)
                         output = candidate.decode(codec)
                     except Exception as exc:  # noqa: BLE001 -- callback/serialization boundary must refuse every generator failure
                         refusal = str(exc) or "boundary_generator_failed"

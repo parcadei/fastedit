@@ -98,3 +98,56 @@ def test_real_boundary_generator_batch_e2e(tmp_path, tmp_path_factory, kind):
         assert (root / name).read_bytes() == expected
 
 # max_worker_attempts counts conservative attempted worker calls, not exact inference tokens.
+
+
+
+
+@pytest.mark.parametrize(
+    ("filename", "original", "payload", "candidate"),
+    [
+        ("broken.py", b"def valid():\n    return 1\n", "def broken(:", b"def valid():\n    return 1\ndef broken(:\n"),
+        ("duplicate.toml", b"[tool]\nvalue = 1\n", "[tool]\nvalue = 2", b"[tool]\nvalue = 1\n[tool]\nvalue = 2\n"),
+    ],
+)
+def test_boundary_generator_refuses_invalid_syntax_without_staging(
+    tmp_path, filename, original, payload, candidate
+):
+    root = tmp_path / "source"
+    root.mkdir()
+    source = root / filename
+    source.write_bytes(original)
+    job = load_manifest({
+        "version": 1, "root": str(root), "include": [filename], "exclude": [],
+        "operations": [{"kind": "append", "content": payload}],
+    })
+
+    entry = next(read_plan(create_plan(
+        job, tmp_path / "job", boundary_generator=lambda *_: candidate
+    ), root))
+
+    assert entry["status"] == "refused"
+    assert entry["refusals"]
+    assert source.read_bytes() == original
+    assert "staged_path" not in entry
+    assert list((tmp_path / "job" / "staged").iterdir()) == []
+
+
+def test_boundary_generator_accepts_valid_python_syntax(tmp_path):
+    root = tmp_path / "source"
+    root.mkdir()
+    original = b"def valid():\n    return 1\n"
+    source = root / "valid.py"
+    source.write_bytes(original)
+    job = load_manifest({
+        "version": 1, "root": str(root), "include": ["*.py"], "exclude": [],
+        "operations": [{"kind": "append", "content": "def added():\n    return 2"}],
+    })
+    candidate = original + b"def added():\n    return 2\n"
+
+    entry = next(read_plan(create_plan(
+        job, tmp_path / "job", boundary_generator=lambda *_: candidate
+    ), root))
+
+    assert entry["status"] == "planned"
+    assert (tmp_path / "job" / entry["staged_path"]).read_bytes() == candidate
+    assert source.read_bytes() == original

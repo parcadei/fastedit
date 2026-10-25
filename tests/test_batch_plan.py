@@ -180,3 +180,19 @@ def test_staged_path_traversal_is_refused(tmp_path):
     plan.write_text("\n".join(lines) + "\n", encoding="utf-8")
     with pytest.raises(ValueError):
         list(read_plan(plan, root))
+
+
+
+def test_create_plan_refuses_existing_directory_without_modifying_it(tmp_path):
+    _, job = make_job(tmp_path)
+    job_dir = tmp_path / "job"
+    plan = create_plan(job, job_dir)
+    plan_before = plan.read_bytes()
+    metadata = job_dir / "job.json"
+    metadata_before = metadata.read_bytes()
+
+    with pytest.raises(FileExistsError):
+        create_plan(job, job_dir)
+
+    assert plan.read_bytes() == plan_before
+    assert metadata.read_bytes() == metadata_before
