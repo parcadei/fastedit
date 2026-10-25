@@ -58,11 +58,11 @@ def run_batch(plan_path: str | Path, root: str | Path, *, workers: int = 1,
     journal = job / JOURNAL_NAME
     if journal.exists() and not resume:
         raise ValueError("journal exists; use resume=True")
-    if not journal.exists() and resume:
-        raise ValueError("cannot resume without a journal")
     lock_fd = _job_lock(job)
     counts: Counter[str] = Counter()
     try:
+        if resume:
+            (job / CANCEL_NAME).unlink(missing_ok=True)
         # read_plan fully validates the whole plan before any source can mutate.
         entries = list(read_plan(plan, root))
         prior: dict[str, dict[str, Any]] = {}
@@ -130,6 +130,20 @@ def run_batch(plan_path: str | Path, root: str | Path, *, workers: int = 1,
                     elif orig_hash != entry.get("sha256"):
                         _event(journal, {"type":"refused", "path":relative, "reason":"source_hash_mismatch"}, after_journal_fsync)
                         counts["refused"] += 1
+                        continue
+                    staged = job / entry["staged_path"]
+                    try:
+                        if staged.stat().st_size > max_file_size:
+                            raise ValueError("staged_output_corrupt")
+                        output = staged.read_bytes()
+                    except OSError:
+                        output = b""
+                        _event(journal, {"type":"failed", "path":relative, "reason":"staged_output_corrupt"}, after_journal_fsync)
+                        counts["failed"] += 1
+                        continue
+                    if len(output) > max_file_size or _sha(output) != output_hash:
+                        _event(journal, {"type":"failed", "path":relative, "reason":"staged_output_corrupt"}, after_journal_fsync)
+                        counts["failed"] += 1
                         continue
                     backup_dir = job / "originals"
                     backup_dir.mkdir(exist_ok=True)

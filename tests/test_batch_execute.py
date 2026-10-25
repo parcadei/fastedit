@@ -20,6 +20,15 @@ def plan(tmp_path: Path, content: str = "new") -> tuple[Path, Path]:
     return root, result
 
 
+def test_apply_resumes_cancelled_job(tmp_path):
+    root, path = plan(tmp_path)
+    (path.parent / "cancel").write_text("cancel")
+    assert not (path.parent / "journal.jsonl").exists()
+    assert run_batch(path, root, resume=True)["applied"] == 1
+    assert not (path.parent / "cancel").exists()
+    assert (root / "x.txt").read_text() == "new"
+
+
 def test_apply_idempotent(tmp_path):
     root, path = plan(tmp_path)
     assert run_batch(path, root)["applied"] == 1

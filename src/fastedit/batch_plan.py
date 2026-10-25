@@ -11,10 +11,19 @@ from typing import Any
 
 from .batch_manifest import JobSpec, iter_files
 from .io_utils import UnsupportedEncodingError, _decode_source_bytes
+from .mcp.backup import _fsync_directory
 
 PLAN_NAME = "plan.jsonl"
 JOB_NAME = "job.json"
 DEFAULT_MAX_FILE_SIZE = 8 * 1024 * 1024
+
+
+def _durable_write(path: Path, data: bytes) -> None:
+    with path.open("xb") as stream:
+        stream.write(data)
+        stream.flush()
+        os.fsync(stream.fileno())
+    _fsync_directory(path.parent)
 
 
 def _sha(data: bytes) -> str:
@@ -79,7 +88,7 @@ def create_plan(job: JobSpec, job_dir: str | Path, max_file_size: int = DEFAULT_
         directory.mkdir(parents=True, exist_ok=False)
         metadata = {"version": 1, "root": str(root), "fingerprint": job.fingerprint}
         metadata_bytes = (json.dumps(metadata, sort_keys=True, separators=(",", ":"), ensure_ascii=False) + "\n").encode()
-        (directory / JOB_NAME).write_bytes(metadata_bytes)
+        _durable_write(directory / JOB_NAME, metadata_bytes)
         staged_dir = directory / "staged"
         staged_dir.mkdir(exist_ok=True)
         records = []
@@ -97,7 +106,7 @@ def create_plan(job: JobSpec, job_dir: str | Path, max_file_size: int = DEFAULT_
             except (UnicodeError, UnsupportedEncodingError) as exc:
                 raise ValueError(f"rename output encoding mismatch: {entry.path}") from exc
             staged = staged_dir / (hashlib.sha256(entry.path.encode()).hexdigest() + ".out")
-            staged.write_bytes(output)
+            _durable_write(staged, output)
             records.append({"path": entry.path, "status": "planned", "refusals": [], "sha256": _sha(original),
                             "size": len(original), "mode": stat.S_IMODE(entry.read_stat.st_mode), "codec": codec,
                             "output_sha256": _sha(output), "staged_path": staged.relative_to(directory).as_posix(),
@@ -105,12 +114,12 @@ def create_plan(job: JobSpec, job_dir: str | Path, max_file_size: int = DEFAULT_
         body = b"".join((json.dumps(r, sort_keys=True, separators=(",", ":"), ensure_ascii=False) + "\n").encode() for r in records)
         footer = {"type": "footer", "count": len(records), "plan_sha256": _sha(body), "job_sha256": _sha(metadata_bytes)}
         plan = directory / PLAN_NAME
-        plan.write_bytes(body + (json.dumps(footer, sort_keys=True, separators=(",", ":")) + "\n").encode())
+        _durable_write(plan, body + (json.dumps(footer, sort_keys=True, separators=(",", ":")) + "\n").encode())
         return plan
     directory.mkdir(parents=True, exist_ok=False)
     metadata = {"version": 1, "root": str(root), "fingerprint": job.fingerprint}
     metadata_bytes = (json.dumps(metadata, sort_keys=True, separators=(",", ":"), ensure_ascii=False) + "\n").encode()
-    (directory / JOB_NAME).write_bytes(metadata_bytes)
+    _durable_write(directory / JOB_NAME, metadata_bytes)
     records: list[dict[str, Any]] = []
     staged_dir = directory / "staged"
     staged_dir.mkdir(exist_ok=True)
@@ -175,7 +184,7 @@ def create_plan(job: JobSpec, job_dir: str | Path, max_file_size: int = DEFAULT_
                 encoded = output.encode(codec)
                 name = hashlib.sha256(rel.encode()).hexdigest() + ".out"
                 staged = staged_dir / name
-                staged.write_bytes(encoded)
+                _durable_write(staged, encoded)
                 record.update({"output_sha256": _sha(encoded), "staged_path": staged.relative_to(directory).as_posix(),
                                "preview": "".join(difflib.unified_diff(text.splitlines(keepends=True), output.splitlines(keepends=True), n=3))[:preview_bytes]})
         except (OSError, ValueError, UnicodeError, UnsupportedEncodingError) as exc:
@@ -184,7 +193,7 @@ def create_plan(job: JobSpec, job_dir: str | Path, max_file_size: int = DEFAULT_
     body = b"".join((json.dumps(r, sort_keys=True, separators=(",", ":"), ensure_ascii=False) + "\n").encode() for r in records)
     footer = {"type": "footer", "count": len(records), "plan_sha256": _sha(body), "job_sha256": _sha(metadata_bytes)}
     plan = directory / PLAN_NAME
-    plan.write_bytes(body + (json.dumps(footer, sort_keys=True, separators=(",", ":")) + "\n").encode())
+    _durable_write(plan, body + (json.dumps(footer, sort_keys=True, separators=(",", ":")) + "\n").encode())
     return plan
 
 
@@ -204,7 +213,10 @@ def read_plan(plan_path: str | Path, root: str | Path) -> Iterator[dict[str, Any
                 footer.get("plan_sha256") != _sha(body) or footer.get("job_sha256") != _sha(metadata_raw)):
             raise ValueError
         resolved_root = Path(root).resolve(strict=True)
-        if metadata.get("version") != 1 or metadata.get("root") != str(resolved_root):
+        metadata_root = metadata.get("root")
+        if metadata.get("version") != 1 or not isinstance(metadata_root, str):
+            raise ValueError
+        if Path(metadata_root).resolve(strict=True) != resolved_root:
             raise ValueError
         entries = [json.loads(line) for line in lines[:-1]]
         for entry in entries:

@@ -37,6 +37,15 @@ def test_valid_two_file_plan_is_review_only_and_hashes_outputs(tmp_path):
         assert validate_source_hash(root, entry)
 
 
+def test_plan_rejects_root_mismatch(tmp_path):
+    _root, job = make_job(tmp_path)
+    other_root = tmp_path / "other"
+    other_root.mkdir()
+    plan = create_plan(job, tmp_path / "job")
+
+    with pytest.raises(ValueError, match="incomplete or tampered plan"):
+        list(read_plan(plan, other_root))
+
 def rename_job(root, *, include=("*.py",), exclude=(), operations=None):
     return load_manifest({
         "version": 1, "root": str(root), "include": list(include), "exclude": list(exclude),

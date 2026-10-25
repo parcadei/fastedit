@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import stat
 from collections import Counter
 from contextlib import ExitStack
 from pathlib import Path
@@ -88,6 +89,9 @@ def recover_batch(job_dir: str | Path, root: str | Path) -> dict[str, int]:
                 if _sha(current) != output_hash:
                     counts["refused"] += 1
                     continue
+                if stat.S_IMODE(current_stat.st_mode) != mode:
+                    counts["refused"] += 1
+                    continue
                 backup = _confined_path(job, backup_rel)
                 if backup is None or not backup.is_file():
                     counts["failed"] += 1
@@ -100,7 +104,6 @@ def recover_batch(job_dir: str | Path, root: str | Path) -> dict[str, int]:
                        "original_sha256": original_hash, "output_sha256": output_hash,
                        "backup": backup_rel, "mode": mode})
                 _atomic_write(source, original, backups=None, expected_stat=current_stat)
-                os.chmod(source, mode)
                 _event(job / JOURNAL_NAME, {"type": "rolled-back", "path": relative})
                 counts["rolled_back"] += 1
         return {key: counts[key] for key in ("rolled_back", "refused", "failed")}
@@ -111,7 +114,13 @@ def recover_batch(job_dir: str | Path, root: str | Path) -> dict[str, int]:
 
 
 def status_batch(job_dir: str | Path) -> dict[str, int]:
-    return dict(Counter(event.get("type", "unknown") for event in _events(Path(job_dir) / JOURNAL_NAME)))
+    latest: dict[str, str] = {}
+    for event in _events(Path(job_dir) / JOURNAL_NAME):
+        kind = event.get("type", "unknown")
+        path = event.get("path")
+        if isinstance(path, str):
+            latest[path] = kind
+    return dict(Counter(latest.values()))
 
 
 def cancel_batch(job_dir: str | Path) -> None:
