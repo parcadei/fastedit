@@ -6,6 +6,7 @@ import json
 import os
 import stat
 from collections.abc import Iterator
+from contextlib import ExitStack
 from pathlib import Path
 from typing import Any
 
@@ -16,6 +17,44 @@ from .mcp.backup import _fsync_directory
 PLAN_NAME = "plan.jsonl"
 JOB_NAME = "job.json"
 DEFAULT_MAX_FILE_SIZE = 8 * 1024 * 1024
+
+
+class _PlanWriter:
+    def __init__(self, directory: Path, metadata_bytes: bytes, cleanup_stack: ExitStack):
+        self.directory = directory
+        self.metadata_bytes = metadata_bytes
+        self.temp_path = directory / f".{PLAN_NAME}.tmp"
+        self.stream = self.temp_path.open("xb")
+        self.digest = hashlib.sha256()
+        self.count = 0
+        self.committed = False
+        cleanup_stack.callback(self.abort)
+
+    def write(self, record: dict[str, Any]) -> None:
+        line = (json.dumps(record, sort_keys=True, separators=(",", ":"), ensure_ascii=False) + "\n").encode()
+        self.stream.write(line)
+        self.digest.update(line)
+        self.count += 1
+
+    def finish(self) -> Path:
+        footer = {"type": "footer", "count": self.count, "plan_sha256": self.digest.hexdigest(),
+                  "job_sha256": _sha(self.metadata_bytes)}
+        self.stream.write((json.dumps(footer, sort_keys=True, separators=(",", ":")) + "\n").encode())
+        self.stream.flush()
+        os.fsync(self.stream.fileno())
+        self.stream.close()
+        plan = self.directory / PLAN_NAME
+        os.replace(self.temp_path, plan)
+        _fsync_directory(self.directory)
+        self.committed = True
+        return plan
+
+    def abort(self) -> None:
+        if self.committed:
+            return
+        if not self.stream.closed:
+            self.stream.close()
+        self.temp_path.unlink(missing_ok=True)
 
 
 def _durable_write(path: Path, data: bytes) -> None:
@@ -69,6 +108,13 @@ def _apply(text: str, operation: dict[str, Any]) -> tuple[str, str | None]:
 
 def create_plan(job: JobSpec, job_dir: str | Path, max_file_size: int = DEFAULT_MAX_FILE_SIZE,
                 preview_bytes: int = 4096, boundary_generator=None) -> Path:
+    with ExitStack() as cleanup_stack:
+        return _create_plan_impl(job, job_dir, max_file_size, preview_bytes, boundary_generator,
+                                 cleanup_stack=cleanup_stack)
+
+
+def _create_plan_impl(job: JobSpec, job_dir: str | Path, max_file_size: int = DEFAULT_MAX_FILE_SIZE,
+                      preview_bytes: int = 4096, boundary_generator=None, *, cleanup_stack: ExitStack) -> Path:
     directory = Path(job_dir)
     root = job.root.resolve(strict=True)
     rename_ops = [op for op in job.operations if op["kind"] == "rename_symbol"]
@@ -91,7 +137,7 @@ def create_plan(job: JobSpec, job_dir: str | Path, max_file_size: int = DEFAULT_
         _durable_write(directory / JOB_NAME, metadata_bytes)
         staged_dir = directory / "staged"
         staged_dir.mkdir(exist_ok=True)
-        records = []
+        writer = _PlanWriter(directory, metadata_bytes, cleanup_stack)
         for entry in entries:
             source = root / entry.path
             original = source.read_bytes()
@@ -107,20 +153,19 @@ def create_plan(job: JobSpec, job_dir: str | Path, max_file_size: int = DEFAULT_
                 raise ValueError(f"rename output encoding mismatch: {entry.path}") from exc
             staged = staged_dir / (hashlib.sha256(entry.path.encode()).hexdigest() + ".out")
             _durable_write(staged, output)
-            records.append({"path": entry.path, "status": "planned", "refusals": [], "sha256": _sha(original),
-                            "size": len(original), "mode": stat.S_IMODE(entry.read_stat.st_mode), "codec": codec,
-                            "output_sha256": _sha(output), "staged_path": staged.relative_to(directory).as_posix(),
-                            "preview": "".join(difflib.unified_diff(text.splitlines(keepends=True), output_text.splitlines(keepends=True), n=3))[:preview_bytes]})
-        body = b"".join((json.dumps(r, sort_keys=True, separators=(",", ":"), ensure_ascii=False) + "\n").encode() for r in records)
-        footer = {"type": "footer", "count": len(records), "plan_sha256": _sha(body), "job_sha256": _sha(metadata_bytes)}
-        plan = directory / PLAN_NAME
-        _durable_write(plan, body + (json.dumps(footer, sort_keys=True, separators=(",", ":")) + "\n").encode())
-        return plan
+            writer.write({"path": entry.path, "status": "planned", "refusals": [], "sha256": _sha(original),
+                          "size": len(original), "mode": stat.S_IMODE(entry.read_stat.st_mode), "codec": codec,
+                          "output_sha256": _sha(output), "staged_path": staged.relative_to(directory).as_posix(),
+                          "preview": "".join(difflib.unified_diff(text.splitlines(keepends=True), output_text.splitlines(keepends=True), n=3))[:preview_bytes]})
+        return writer.finish()
     directory.mkdir(parents=True, exist_ok=False)
     metadata = {"version": 1, "root": str(root), "fingerprint": job.fingerprint}
     metadata_bytes = (json.dumps(metadata, sort_keys=True, separators=(",", ":"), ensure_ascii=False) + "\n").encode()
     _durable_write(directory / JOB_NAME, metadata_bytes)
-    records: list[dict[str, Any]] = []
+    initialize_budget = getattr(boundary_generator, "initialize_budget", None)
+    if callable(initialize_budget):
+        initialize_budget(directory)
+    writer = _PlanWriter(directory, metadata_bytes, cleanup_stack)
     staged_dir = directory / "staged"
     staged_dir.mkdir(exist_ok=True)
     for source in iter_files(job):
@@ -189,50 +234,82 @@ def create_plan(job: JobSpec, job_dir: str | Path, max_file_size: int = DEFAULT_
                                "preview": "".join(difflib.unified_diff(text.splitlines(keepends=True), output.splitlines(keepends=True), n=3))[:preview_bytes]})
         except (OSError, ValueError, UnicodeError, UnsupportedEncodingError) as exc:
             record.update(status="refused", refusals=[{"reason": str(exc) or "unsupported_encoding"}])
-        records.append(record)
-    body = b"".join((json.dumps(r, sort_keys=True, separators=(",", ":"), ensure_ascii=False) + "\n").encode() for r in records)
-    footer = {"type": "footer", "count": len(records), "plan_sha256": _sha(body), "job_sha256": _sha(metadata_bytes)}
-    plan = directory / PLAN_NAME
-    _durable_write(plan, body + (json.dumps(footer, sort_keys=True, separators=(",", ":")) + "\n").encode())
-    return plan
+        writer.write(record)
+    return writer.finish()
+
+
+def _validate_entry(entry: Any, directory: Path) -> dict[str, Any]:
+    if not isinstance(entry, dict):
+        raise TypeError("plan entry must be an object")
+    rel = entry.get("path")
+    if not isinstance(rel, str) or Path(rel).is_absolute() or ".." in Path(rel).parts:
+        raise ValueError
+    if entry.get("status") == "planned":
+        staged = entry.get("staged_path")
+        if not isinstance(staged, str) or Path(staged).is_absolute() or ".." in Path(staged).parts:
+            raise ValueError
+        target = (directory / staged).resolve(strict=True)
+        if not target.is_relative_to(directory.resolve()):
+            raise ValueError
+        if _sha(target.read_bytes()) != entry.get("output_sha256"):
+            raise ValueError
+    return entry
+
+
+def _plan_stat(stream) -> tuple[int, int, int, int]:
+    info = os.fstat(stream.fileno())
+    return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns
 
 
 def read_plan(plan_path: str | Path, root: str | Path) -> Iterator[dict[str, Any]]:
     plan = Path(plan_path).resolve(strict=True)
     directory = plan.parent
     try:
-        raw = plan.read_bytes()
-        lines = raw.splitlines(keepends=True)
-        if not lines or not lines[-1].endswith(b"\n"):
-            raise ValueError
-        footer = json.loads(lines[-1])
-        body = b"".join(lines[:-1])
         metadata_raw = (directory / JOB_NAME).read_bytes()
         metadata = json.loads(metadata_raw)
-        if (footer.get("type") != "footer" or footer.get("count") != len(lines) - 1 or
-                footer.get("plan_sha256") != _sha(body) or footer.get("job_sha256") != _sha(metadata_raw)):
-            raise ValueError
         resolved_root = Path(root).resolve(strict=True)
         metadata_root = metadata.get("root")
         if metadata.get("version") != 1 or not isinstance(metadata_root, str):
             raise ValueError
         if Path(metadata_root).resolve(strict=True) != resolved_root:
             raise ValueError
-        entries = [json.loads(line) for line in lines[:-1]]
-        for entry in entries:
-            rel = entry.get("path")
-            if not isinstance(rel, str) or Path(rel).is_absolute() or ".." in Path(rel).parts:
+        max_record_bytes = 8 * 1024 * 1024
+        with plan.open("rb") as stream:
+            before = _plan_stat(stream)
+            digest = hashlib.sha256()
+            count = 0
+            footer = None
+            while True:
+                line = stream.readline(max_record_bytes + 1)
+                if not line:
+                    break
+                if len(line) > max_record_bytes or not line.endswith(b"\n"):
+                    raise ValueError
+                record = json.loads(line)
+                if isinstance(record, dict) and record.get("type") == "footer":
+                    if footer is not None:
+                        raise ValueError
+                    footer = record
+                    if stream.readline(1):
+                        raise ValueError
+                    break
+                digest.update(line)
+                count += 1
+            if footer is None or footer.get("count") != count or footer.get("plan_sha256") != digest.hexdigest() or footer.get("job_sha256") != _sha(metadata_raw):
                 raise ValueError
-            if entry.get("status") == "planned":
-                staged = entry.get("staged_path")
-                if not isinstance(staged, str) or Path(staged).is_absolute() or ".." in Path(staged).parts:
+            if _plan_stat(stream) != before:
+                raise ValueError
+            stream.seek(0)
+            for _ in range(count):
+                line = stream.readline(max_record_bytes + 1)
+                if len(line) > max_record_bytes or not line.endswith(b"\n"):
                     raise ValueError
-                target = (directory / staged).resolve(strict=True)
-                if not target.is_relative_to(directory.resolve()):
+                entry = _validate_entry(json.loads(line), directory)
+                if _plan_stat(stream) != before:
                     raise ValueError
-                if _sha(target.read_bytes()) != entry.get("output_sha256"):
-                    raise ValueError
-        yield from entries
+                yield entry
+            if _plan_stat(stream) != before:
+                raise ValueError
     except (OSError, json.JSONDecodeError, TypeError, KeyError) as exc:
         raise ValueError("incomplete or tampered plan") from exc
     except ValueError as exc:
