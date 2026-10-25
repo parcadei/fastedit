@@ -198,7 +198,15 @@ def _create_plan_impl(job: JobSpec, job_dir: str | Path, max_file_size: int = DE
                         if not isinstance(candidate, bytes):
                             raise TypeError("boundary_generator_must_return_bytes")
                         payload_codec = "utf-8" if codec == "utf-8-sig" else codec
-                        payload = operation["content"].encode(payload_codec)
+                        from .inference.boundary_normalize import (
+                            normalize_boundary_payload,
+                        )
+
+                        payload_text = normalize_boundary_payload(
+                            operation["content"], text, operation["kind"], "eof" if operation["kind"] == "append" else "bof",
+                            {".md": "markdown", ".markdown": "markdown"}.get(source.suffix.lower()),
+                        )
+                        payload = payload_text.encode(payload_codec)
                         eol = b"\r\n" if b"\r\n" in original else b"\n"
                         normalized = payload.replace(b"\r\n", b"\n").replace(b"\r", b"\n").replace(b"\n", eol)
                         if operation["kind"] == "append":

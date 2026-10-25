@@ -95,7 +95,7 @@ def test_file_and_text_planners_are_equivalent(
     else:
         file_plan = plan_prepend_file(path, "payload")
         text_plan = plan_prepend_text(source, "payload")
-    assert replace(file_plan, source_stat=None) == text_plan
+    assert replace(file_plan, source_stat=None, source_suffix="") == text_plan
 
 
 def test_prepend_insertion_never_precedes_source_bom(tmp_path: Path) -> None:

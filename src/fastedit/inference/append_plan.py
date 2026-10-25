@@ -63,6 +63,7 @@ class BoundaryEditPlan:
         return self._prefix_digest
 
     _prefix_digest: str = ""
+    source_suffix: str = ""
 
 
 AppendPlan = BoundaryEditPlan
@@ -381,6 +382,7 @@ def _build_plan(
         separator,
         source_stat=source_stat,
         _prefix_digest=prefix_hash.hexdigest(),
+        source_suffix=source_suffix or "",
     )
 
 

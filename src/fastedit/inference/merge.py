@@ -78,7 +78,7 @@ def _extract_output(text: str) -> str:
             continue
         end_idx = text.find(end_tag, start_idx + len(start_tag))
         if end_idx != -1:
-            return text[start_idx + len(start_tag):end_idx].strip()
+            return text[start_idx + len(start_tag):end_idx].strip("\r\n")
         # B11: start tag but no end tag after it — the response was cut
         # off mid-payload. Fail loudly instead of returning a partial
         # file that callers would splice/write as if it were a merge.

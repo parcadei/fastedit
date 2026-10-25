@@ -14,6 +14,8 @@ from ..stream_commit import commit_insertion
 from .append_plan import BoundaryEditPlan, plan_boundary_file
 from .boundary_merge import merge_boundary
 from .boundary_model import model_worker
+from .boundary_normalize import normalize_boundary_payload
+from .boundary_transport import protect_existing_whitespace
 from .supervised_worker import supervised_call
 
 
@@ -89,10 +91,13 @@ def _validate_boundary_syntax(original_bytes: bytes, candidate_bytes: bytes, tar
 
 def _expected_insert(plan: BoundaryEditPlan) -> bytes:
     encoding = "utf-8" if plan.encoding == "utf-8-sig" else plan.encoding
-    payload = plan.requested_payload.replace("\r\n", "\n").replace("\r", "\n").replace("\n", plan.eol).encode(encoding)
+    context_text = plan.input_context.decode(encoding)
+    language = "markdown" if plan.source_suffix.lower() in {".md", ".markdown"} else None
+    normalized = normalize_boundary_payload(
+        plan.requested_payload, context_text, plan.operation, plan.placement_mode, language=language
+    )
+    payload = normalized.replace("\r\n", "\n").replace("\r", "\n").replace("\n", plan.eol).encode(encoding)
     eol = plan.eol.encode("ascii")
-    if plan.placement_mode in {"json-object-member", "json-array-value"}:
-        return plan.separator + payload
     if plan.placement_mode in {"json-object-member", "json-array-value"}:
         return plan.separator + payload
     if plan.placement_mode in {"json-object", "json-array"}:
@@ -114,13 +119,17 @@ def _model_candidate(plan: BoundaryEditPlan, diagnostic: str | None, model_path:
                      timeout_s: float, max_input_tokens: int, reserve_output_tokens: int) -> bytes:
     context_bytes = plan.input_context
     local_offset = plan.insertion_offset - plan.context_offset
-    snippet_bytes = context_bytes[:local_offset] + _expected_insert(plan) + context_bytes[local_offset:]
+    expected = _expected_insert(plan)
+    prefix, suffix, restore_whitespace = protect_existing_whitespace(
+        context_bytes[:local_offset], context_bytes[local_offset:], expected
+    )
+    snippet_bytes = prefix + expected + suffix
     transport_codec = (
         "utf-8-sig" if plan.encoding == "utf-8-sig" and plan.context_offset == 0
         else "utf-8" if plan.encoding == "utf-8-sig"
         else plan.encoding
     )
-    context = context_bytes.decode(transport_codec)
+    context = (prefix + suffix).decode(transport_codec)
     snippet = snippet_bytes.decode(transport_codec)
     request = {
         "original_context": context, "snippet": snippet, "language": None,
@@ -141,7 +150,7 @@ def _model_candidate(plan: BoundaryEditPlan, diagnostic: str | None, model_path:
         if merged.startswith("\ufeff"):
             raise ValueError("model response contains an unexpected duplicate BOM")
         encoded = b"\xef\xbb\xbf" + encoded
-    return encoded
+    return restore_whitespace(encoded)
 
 
 

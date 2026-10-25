@@ -106,6 +106,10 @@ class TestExtractOutputBalancedAndTagless:
         raw = "<updated-code>def foo(): return 1</updated-code>"
         assert _extract_output(raw) == "def foo(): return 1"
 
+    def test_balanced_tags_preserve_payload_boundary_whitespace(self):
+        raw = "<updated-code>  def foo(): return 1  </updated-code>"
+        assert _extract_output(raw) == "  def foo(): return 1  "
+
     @pytest.mark.parametrize("start_tag,end_tag", TAG_FAMILIES)
     def test_balanced_tags_all_families_return_payload(self, start_tag, end_tag):
         raw = f"preamble {start_tag}\nbody\n{end_tag} trailing"
