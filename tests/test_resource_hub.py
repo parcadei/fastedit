@@ -618,3 +618,36 @@ class TestTwoProcessContention:
         assert waited_line, err
         waited = float(waited_line[0].split()[1].rstrip("s"))
         assert waited >= 2.0  # actually queued behind the parent's hold
+
+
+def test_different_threads_do_not_share_lease(hub, monkeypatch, capsys):
+    monkeypatch.setenv("FASTEDIT_MAX_MODEL_INSTANCES", "1")
+    monkeypatch.setenv("FASTEDIT_SLOT_WAIT_TIMEOUT_S", "30")
+    entered = threading.Event()
+    attempted = threading.Event()
+    release = threading.Event()
+    errors = []
+
+    def contender():
+        attempted.set()
+        try:
+            with hub.acquire_model_slot(file="thread.py"):
+                entered.set()
+                release.wait(3)
+        except Exception as error:  # noqa: BLE001 — relay thread failures to the parent assertion
+            errors.append(error)
+
+    thread = threading.Thread(target=contender)
+    try:
+        with hub.acquire_model_slot(file="main.py"):
+            thread.start()
+            assert attempted.wait(3)
+            assert not entered.wait(0.2)
+        assert entered.wait(3)
+    finally:
+        release.set()
+        if thread.ident is not None:
+            thread.join(3)
+    assert not thread.is_alive()
+    assert not errors
+    assert "waiting for a model slot: 1/1 busy" in capsys.readouterr().err

@@ -315,6 +315,7 @@ class SlotLease:
         self.slot = slot
         self.slot_file = slot_file
         self._fd = fd
+        self.owner_thread_id = threading.get_ident()
         self._depth = 1
 
     def __enter__(self) -> Self:
@@ -331,7 +332,7 @@ class SlotLease:
             if self._depth <= 0:  # pragma: no cover — double-release guard
                 return
             self._depth = 0
-            key = (self.kind, str(self.slot_file))
+            key = (self.kind, str(self.slot_file), self.owner_thread_id)
             if _REGISTRY.get(key) is self:
                 del _REGISTRY[key]
             state_file = _state_file_for(self.kind, self.slot)
@@ -351,10 +352,11 @@ class SlotLease:
                 os.close(self._fd)
 
 
-# Process-level registry: (kind, slot-file-path) -> held lease. Guarded by a
-# threading lock — fastedit runs MCP tools on the event loop AND merges on
-# asyncio.to_thread workers, so two threads can race one slot.
-_REGISTRY: dict[tuple[str, str], SlotLease] = {}
+# Process-level registry: (kind, slot-file-path, owner-thread-id) -> held
+# lease. Reentrancy belongs to the acquiring thread; release may happen on
+# another thread (for example, an asyncio.to_thread acquisition released by
+# its event-loop caller). The lock protects registry/depth bookkeeping.
+_REGISTRY: dict[tuple[str, str, int], SlotLease] = {}
 _REGISTRY_LOCK = threading.Lock()
 
 
@@ -459,7 +461,7 @@ def _try_each_slot(kind: str, count: int) -> SlotLease | None:
         except OSError:
             continue  # held by someone (or unusable) — try the next slot
         lease = SlotLease(kind, slot, slot_file, fd)
-        _REGISTRY[(kind, str(slot_file))] = lease
+        _REGISTRY[(kind, str(slot_file), lease.owner_thread_id)] = lease
         _stamp_holder(fd)
         return lease
     return None
@@ -491,13 +493,12 @@ def acquire_slot(kind: str, file: str | None = None) -> SlotLease:
         if kind == _MODEL
         else load_limits().max_heavy_jobs
     )
-    # Reentrancy: any slot of this kind already held by THIS process → the
-    # caller asked twice (stacked CLI+MCP windows); bump the existing
-    # lease's depth. Distinct slot FILES stay distinct leases (a process
-    # may hold heavy.slot.0 and heavy.slot.1 for different files).
+    # Reentrancy belongs to the acquiring thread only. A different thread
+    # must acquire another kernel slot (or wait), even in the same process.
+    owner_thread_id = threading.get_ident()
     with _REGISTRY_LOCK:
-        for (held_kind, _path), lease in _REGISTRY.items():
-            if held_kind == kind:
+        for (held_kind, _path, held_thread_id), lease in _REGISTRY.items():
+            if held_kind == kind and held_thread_id == owner_thread_id:
                 lease._depth += 1
                 return lease
 
