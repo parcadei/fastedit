@@ -905,6 +905,42 @@ class TestPromptCacheManager:
 class TestMLXEngineWithCache:
     """Test MLXEngine integration with PromptCacheManager."""
 
+    def test_request_cache_cleared_by_default_before_merge(self, mlx_mocks):
+        MLXEngine = _import_engine()
+        engine = MLXEngine()
+        engine._prefix_cache["stale"] = ([], 0)
+        engine._token_cache.add([1, 2, 3], {})
+
+        engine.merge("code", "snippet")
+
+        assert "stale" not in engine._prefix_cache
+        assert engine._token_cache.find_match([1, 2, 3]) is None
+
+    def test_request_cache_retained_when_explicitly_enabled(self, mlx_mocks):
+        MLXEngine = _import_engine()
+        engine = MLXEngine(reuse_prompt_cache=True)
+        engine._prefix_cache["stale"] = ([], 0)
+        engine._token_cache.add([1, 2, 3], {})
+        token_cache = engine._token_cache
+
+        engine._begin_request()
+
+        assert engine._prefix_cache["stale"] == ([], 0)
+        assert engine._token_cache is token_cache
+
+    def test_merge_auto_and_speculative_begin_request(self, mlx_mocks):
+        MLXEngine = _import_engine()
+        engine = MLXEngine()
+        FakeArray = mlx_mocks["FakeArray"]
+        eos_id = mlx_mocks["tokenizer"].eos_token_id
+        mlx_mocks["model"].side_effect = lambda tokens, cache=None: FakeArray([[eos_id]])
+        with patch.object(engine, "_begin_request", wraps=engine._begin_request) as begin:
+            engine.merge("code", "edit")
+            engine.merge_speculative("code", "edit")
+
+        assert begin.call_count == 2
+        begin.assert_called_with()
+
     def test_init_accepts_cache_dir(self, mlx_mocks, tmp_path):
         """MLXEngine accepts cache_dir parameter."""
         MLXEngine = _import_engine()

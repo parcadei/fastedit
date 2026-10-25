@@ -355,7 +355,11 @@ class MLXEngine:
             Defaults to ~/.fastedit/cache/.
         max_cache_bytes: Maximum total prompt cache size in bytes.
             Default 2GB.
+        reuse_prompt_cache: Reuse cross-request KV snapshots. Experimental and
+            unsafe: real-model runs showed order-dependent cross-request
+            contamination. Disabled by default; model weights remain cached.
     """
+
 
     def __init__(
         self,
@@ -365,6 +369,7 @@ class MLXEngine:
         max_tokens: int = 16384,
         cache_dir: str | None = None,
         max_cache_bytes: int = 2 * 1024 * 1024 * 1024,
+        reuse_prompt_cache: bool = False,
     ):
         # Issue #12: transformers prints its tokenizer-conversion warnings
         # (e.g. the Mistral `fix_mistral_regex` notice) on EVERY engine
@@ -391,6 +396,7 @@ class MLXEngine:
         self.kv_bits = kv_bits
         self.kv_group_size = kv_group_size
         self.max_tokens = max_tokens
+        self.reuse_prompt_cache = reuse_prompt_cache
         self.cache_manager = PromptCacheManager(
             cache_dir=cache_dir,
             max_cache_bytes=max_cache_bytes,
@@ -407,6 +413,12 @@ class MLXEngine:
         # previous version. This cache finds the longest common prefix and restores
         # from the nearest snapshot boundary.
         self._token_cache = TokenPrefixCache()
+
+    def _begin_request(self) -> None:
+        """Isolate KV snapshots by default; opt-in reuse is experimental."""
+        if not getattr(self, "reuse_prompt_cache", False):
+            self._prefix_cache.clear()
+            self._token_cache.clear()
 
     def merge(
         self,
@@ -433,6 +445,7 @@ class MLXEngine:
             MergeResult with the merged code and performance metrics.
         """
         # Build prompt from templates (reuses merge.py's build_prompt)
+        self._begin_request()
         messages = build_prompt(original_code, update_snippet)
         # Don't pass enable_thinking=False — on Qwen3 it injects <think></think>
         # in the prompt which causes fine-tuned models to loop on think tokens.
@@ -655,6 +668,7 @@ class MLXEngine:
             MergeResult with the merged code and performance metrics.
         """
         # Build prompt
+        self._begin_request()
         messages = build_prompt(original_code, update_snippet)
         prompt_text = self.tokenizer.apply_chat_template(
             messages,

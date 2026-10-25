@@ -473,35 +473,12 @@ NO_LOCKED_SOURCE = SOURCE.replace(
 def test_model_helpfulness_is_retried_then_rejected_fail_loud(
     real_engine, mcp_harness, tmp_path,
 ):
-    """req. 9 corollary against the REAL model: an invention is never written.
+    """A real model may improve as scope narrows; test either safe outcome.
 
-    This is the retry loop ENGAGING under real model noise — ``retries``
-    is naturally observable here (measured 8/8 on every trial), not
-    staged: the model mutates the untouched content by INVENTING a
-    `def locked():` the op never declares (and breaks the kept syntax
-    beyond the preserved defect), the battery rejects every attempt, each
-    retry carries the corrective note, and on budget exhaustion the edit
-    is REJECTED fail-loud: the original file is kept byte-for-byte.
-
-    THE FAIL-LOUD CONTRACT (plan §0 + req. 9) — pinned on both stacks:
-
-    * pipeline level: ``chunks_rejected == 1`` (the do-not-persist signal
-      the tool gates read) and ``merged_code == original bytes``. The
-      routing here is the D2 text-anchor WINDOW path (the file's parse is
-      broken, so no AST map exists and the snippet's unique ``def
-      beta(items):`` line anchors one window spanning the file); that
-      path's exhaustion convention keeps the assembled file structurally
-      sound — the assembled file IS the untouched original — so
-      ``parse_valid`` stays True and the refusal is carried by the
-      rejection bookkeeping, never by a parse verdict.
-    * MCP level (the write path): the tool gate reads exactly that
-      bookkeeping and REFUSES — the full stack (real ``chunked_merge``,
-      real ``_atomic_write``, real ``BackupStore``) writes NOTHING and the
-      file on disk keeps the original bytes.
-
-    If a future model converges here instead (a faithful no-invention
-    wrap), that outcome is also correct product behavior and this test
-    should be revisited with the model.
+    If it invents undeclared content and exhausts validation, the original
+    must be retained and the MCP write refused. If it accepts the wrap,
+    require the independent exact golden, preserve the pre-existing defect,
+    and forbid an undeclared ``locked`` definition.
     """
     (tmp_path / "report.py").write_text(NO_LOCKED_SOURCE, encoding="utf-8")
     run = run_real_edit(
@@ -514,56 +491,53 @@ def test_model_helpfulness_is_retried_then_rejected_fail_loud(
     )
     result = run.result
     m = metrics_tag(run)
-
-    # The retry loop ENGAGED: real model noise consumed real retries.
-    assert result.retries > 0, (
-        f"expected the validation loop to retry on the model's invented "
-        f"`def locked():` — retries == 0 means the model converged: {m}"
-    )
-    # Fail-loud exhaustion: the invention never lands.
-    assert result.chunks_rejected == 1, (
-        f"expected the chunk rejection bookkeeping on exhaustion: {m}"
-    )
     assert result.chunks_used == 1, f"{m}"
-    # parse_valid describes the candidate merge, not rejection status; whole-file
-    # rejection can report False, while an unchanged per-chunk result can be True.
-    assert result.merged_code == NO_LOCKED_SOURCE, (
-        f"the corrupted/inventing merge must never be written — the "
-        f"original file is kept byte-for-byte: {m}\n{result.merged_code}"
-    )
-    assert "def locked()" not in result.merged_code, (
-        f"the model's invented definition reached the output: {m}"
-    )
-    assert "# ... existing code ..." not in result.merged_code, (
-        f"preservation marker leaked: {m}"
-    )
-    # Attempt accounting for the single merge site (one text-anchor window
-    # spanning the file).
-    assert len(run.merge_results) == result.retries + 1, (
-        f"attempt accounting mismatch: {m}"
-    )
 
-    # ── THE MCP REFUSAL: the same op through the FULL MCP stack ──────────
-    # The tool gate refuses an all-chunks-rejected merge (never
-    # force-overridable), nothing is written, and the file on disk keeps
-    # the original bytes — the fail-loud contract at the write path.
-    from fastedit.mcp import tools_edit
+    if result.chunks_rejected > 0:
+        assert result.merged_code == NO_LOCKED_SOURCE, (
+            f"rejected output must retain original bytes: {m}\n{result.merged_code}"
+        )
+        assert "def locked()" not in result.merged_code, f"{m}"
+        assert len(run.merge_results) == result.retries + 1, f"{m}"
 
-    target = tmp_path / "mcp-refusal.py"
-    target.write_text(NO_LOCKED_SOURCE, encoding="utf-8")
-    response = asyncio.run(tools_edit.fast_edit(
-        file_path=str(target),
-        edit_snippet=BETA_WRAP_SNIPPET,
-        replace="beta",
-    ))
-    assert response.startswith("Error: edit rejected"), (
-        f"the MCP tool gate did not refuse the all-chunks-rejected merge: "
-        f"{response!r}"
-    )
-    assert "File unchanged" in response, response
-    assert target.read_text(encoding="utf-8") == NO_LOCKED_SOURCE, (
-        "the refused merge modified the file on disk"
-    )
-    assert "def locked()" not in target.read_text(encoding="utf-8"), (
-        "the model's invented definition reached the file on disk"
-    )
+        from fastedit.mcp import tools_edit
+
+        target = tmp_path / "mcp-refusal.py"
+        target.write_text(NO_LOCKED_SOURCE, encoding="utf-8")
+        response = asyncio.run(tools_edit.fast_edit(
+            file_path=str(target),
+            edit_snippet=BETA_WRAP_SNIPPET,
+            replace="beta",
+        ))
+        assert response.startswith("Error: edit rejected"), response
+        assert "File unchanged" in response, response
+        assert target.read_text(encoding="utf-8") == NO_LOCKED_SOURCE
+        assert "def locked()" not in target.read_text(encoding="utf-8")
+    else:
+        assert result.merged_code == _expected_wrap(NO_LOCKED_SOURCE), (
+            f"accepted edit differs from independent exact golden: "
+            f"{first_diff_tag(_expected_wrap(NO_LOCKED_SOURCE), result.merged_code)} | "
+            f"{m}\n{result.merged_code}"
+        )
+        assert BROKEN_ALPHA_LINE in result.merged_code, f"{m}"
+        assert "def alpha():" not in result.merged_code, f"{m}"
+        assert "def locked()" not in result.merged_code, (
+            f"undeclared definition was introduced: {m}"
+        )
+        assert result.parse_valid, f"accepted edit failed relative parse gate: {m}"
+        assert result.merged_code.startswith(_head_of(NO_LOCKED_SOURCE, "beta")), f"{m}"
+        assert len(run.merge_results) == result.retries + 1, f"{m}"
+
+        from fastedit.mcp import tools_edit
+
+        target = tmp_path / "mcp-approved.py"
+        target.write_text(NO_LOCKED_SOURCE, encoding="utf-8")
+        response = asyncio.run(tools_edit.fast_edit(
+            file_path=str(target),
+            edit_snippet=BETA_WRAP_SNIPPET,
+            replace="beta",
+        ))
+        assert not response.startswith("Error: edit rejected"), response
+        assert target.read_text(encoding="utf-8") == _expected_wrap(NO_LOCKED_SOURCE), (
+            "MCP approved a non-golden edit"
+        )
