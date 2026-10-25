@@ -1,0 +1,124 @@
+from __future__ import annotations
+
+import hashlib
+import time
+from dataclasses import dataclass
+from pathlib import Path
+
+from ..file_lock import acquire_edit_lock
+from ..mcp.backup import BackupStore, _atomic_write
+from .append_plan import BoundaryEditPlan, plan_boundary_file
+from .boundary_merge import merge_boundary
+from .boundary_model import model_worker
+from .supervised_worker import supervised_call
+
+
+@dataclass(frozen=True, slots=True)
+class BoundaryEditResult:
+    path: Path
+    attempts: int
+    retries: int
+    inserted: bytes
+
+
+def _expected_insert(plan: BoundaryEditPlan) -> bytes:
+    encoding = "utf-8" if plan.encoding == "utf-8-sig" else plan.encoding
+    payload = plan.requested_payload.replace("\r\n", "\n").replace("\r", "\n").replace("\n", plan.eol).encode(encoding)
+    eol = plan.eol.encode("ascii")
+    if plan.operation == "append":
+        prefix = b"" if plan.source_size == 0 or plan.final_newline else eol
+        return prefix + payload
+    return payload + (eol if plan.source_size else b"")
+
+
+def _model_candidate(plan: BoundaryEditPlan, diagnostic: str | None, model_path: str, cache_dir: str,
+                     timeout_s: float, max_input_tokens: int, reserve_output_tokens: int) -> bytes:
+    context = plan.input_context.decode("utf-8-sig" if plan.encoding == "utf-8-sig" else plan.encoding)
+    payload = plan.requested_payload.replace("\r\n", "\n").replace("\r", "\n").replace("\n", plan.eol)
+    eol = plan.eol
+    if plan.operation == "prepend":
+        snippet = payload + (eol if plan.source_size else "") + context
+    else:
+        separator = eol if plan.source_size and not plan.final_newline else ""
+        snippet = context + separator + payload
+    request = {
+        "original_context": context, "snippet": snippet, "language": None,
+        "model_path": model_path, "cache_dir": cache_dir,
+        "max_input_tokens": max_input_tokens, "reserve_output_tokens": reserve_output_tokens,
+        "max_new_tokens": reserve_output_tokens,
+    }
+    response = supervised_call(model_worker, request, timeout_s=timeout_s, max_response_bytes=8 * 1024 * 1024)
+    merged = response.get("merged_code")
+    if not isinstance(merged, str):
+        raise TypeError("model worker returned no merged_code")
+    # Extraction may strip the transport's EOF newline; restore only that convention.
+    # The exact validator still checks prefix, payload, and suffix bytes.
+    if (plan.operation == "prepend" and plan.context_offset == 0
+            and len(plan.input_context) == plan.source_size and plan.final_newline
+            and not merged.endswith(("\n", "\r"))):
+        merged += plan.eol
+    return merged.encode(plan.encoding)
+
+
+def edit_boundary(path, payload, operation, placement: str | None = None, after_prologue=False, generate=None,
+                  model_path=None, cache_dir=None, timeout_s=60, max_attempts=3):
+    """Safely insert payload at a supported source boundary after model validation."""
+    target = Path(path)
+    if operation not in ("append", "prepend"):
+        raise ValueError("operation must be append or prepend")
+    if placement is None:
+        placement = "eof" if operation == "append" else "bof"
+    if placement != ("eof" if operation == "append" else "bof"):
+        raise ValueError("Only EOF append and BOF prepend are currently supported")
+    if generate is None and (not model_path or not cache_dir):
+        raise ValueError("model_path and cache_dir are required for the default model")
+    if generate is not None and not callable(generate):
+        raise TypeError("generate must be callable")
+    if type(timeout_s) not in (int, float):
+        raise TypeError("timeout_s must be a number")
+    if timeout_s <= 0:
+        raise ValueError("timeout_s must be positive")
+    if type(max_attempts) is not int or max_attempts < 1:
+        raise ValueError("max_attempts must be positive")
+    with acquire_edit_lock(target):
+        # Current persistence deliberately caps at 8 MiB because BackupStore and
+        # _atomic_write materialize whole-file contents. Larger streaming backup
+        # integration is not yet safe.
+        plan = plan_boundary_file(target, payload, operation=operation, placement=placement,
+                                  context_byte_cap=8 * 1024 * 1024, after_prologue=after_prologue)
+        if not plan.accepted:
+            raise ValueError(plan.refusal)
+        if plan.placement_mode != placement:
+            raise ValueError("Structural placements are not supported by boundary persistence")
+        if plan.source_size > 8 * 1024 * 1024:
+            raise ValueError("Boundary edits above 8 MiB are refused until streaming backup integration")
+        original = target.read_bytes()
+        if len(original) != plan.source_size or hashlib.sha256(original).hexdigest() != plan.source_digest:
+            raise ValueError("Target changed while planning")
+        expected = _expected_insert(plan)
+        offset = plan.insertion_offset
+        if offset < plan.context_offset or offset > plan.context_offset + len(plan.input_context):
+            raise ValueError("Insertion boundary is outside model context")
+        context = original
+        local_offset = offset
+        deadline = time.monotonic() + timeout_s
+
+        def call(diagnostic):
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError("boundary edit deadline exceeded")
+            if generate is not None:
+                result = generate(context, plan.requested_payload, operation, diagnostic)
+                return result.encode(plan.encoding) if isinstance(result, str) else result
+            return _model_candidate(plan, diagnostic, model_path, cache_dir, remaining, 4096, 512)
+
+        merged = merge_boundary(context, local_offset, expected, call, max_attempts=max_attempts, deadline=deadline)
+        candidate = original[:offset] + expected + original[offset:]
+        # Candidate comes from validated model output, never synthesized as inference.
+        from .boundary_validation import validate_insertion
+        validate_insertion(original, merged.candidate, offset, expected)
+        encoded = candidate.decode(plan.encoding)
+        backups = BackupStore()
+        _atomic_write(target, encoded, backups=backups, encoding=plan.encoding,
+                      expected_stat=plan.source_stat)
+        return BoundaryEditResult(target, merged.attempts, merged.retries, expected)
