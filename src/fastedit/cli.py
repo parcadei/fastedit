@@ -3641,6 +3641,12 @@ def main():
     me_p.add_argument("--api-base", default=None, help="vLLM API base URL")
     me_p.add_argument("--api-model", default=None, help="vLLM model name")
 
+    # --- boundary commands (no model) ---
+    from .boundary_cli import add_boundary_parser
+    add_boundary_parser(sub)
+    from .batch_cli import add_batch_parser
+    add_batch_parser(sub)
+
     # --- delete (no model) ---
     del_p = sub.add_parser(
         "delete",
@@ -3835,7 +3841,9 @@ def main():
 
     args = parser.parse_args()
 
-    if args.command == "read":
+    if args.command in {"append", "prepend"}:
+        args._handler(args)
+    elif args.command == "read":
         cmd_read(args)
     elif args.command == "search":
         cmd_search(args)
@@ -3845,6 +3853,9 @@ def main():
         cmd_edit(args)
     elif args.command == "batch-edit":
         cmd_batch_edit(args)
+    elif args.command == "job":
+        from .batch_cli import cmd_job
+        cmd_job(args)
     elif args.command == "multi-edit":
         cmd_multi_edit(args)
     elif args.command == "delete":

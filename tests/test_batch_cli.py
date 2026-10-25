@@ -24,7 +24,7 @@ def test_apply_runs_batch_once_with_job_root(tmp_path, monkeypatch, capsys):
 def test_plan_streams_entries(tmp_path, monkeypatch, capsys):
     manifest = SimpleNamespace(root=tmp_path)
     monkeypatch.setattr("fastedit.batch_manifest.load_manifest", lambda path: manifest)
-    monkeypatch.setattr("fastedit.batch_plan.create_plan", lambda value, out: tmp_path / "plan.jsonl")
+    monkeypatch.setattr("fastedit.batch_plan.create_plan", lambda value, out, boundary_generator=None: tmp_path / "plan.jsonl")
 
     class Entries:
         def __iter__(self):
@@ -33,7 +33,15 @@ def test_plan_streams_entries(tmp_path, monkeypatch, capsys):
 
     monkeypatch.setattr("fastedit.batch_plan.read_plan", lambda plan, root: Entries())
     with __import__("pytest").raises(SystemExit) as exc:
-        batch_cli.cmd_job(SimpleNamespace(job_command="plan", manifest="manifest", job_dir=str(tmp_path)))
+        batch_cli.cmd_job(SimpleNamespace(
+            job_command="plan",
+            manifest="manifest",
+            job_dir=str(tmp_path),
+            model_path=None,
+            cache_dir=None,
+            model_timeout=60,
+            max_model_calls=1000,
+        ))
     assert exc.value.code == 1
     assert json.loads(capsys.readouterr().out) == {"plan": str(tmp_path / "plan.jsonl"), "planned": 1, "refused": 1}
 

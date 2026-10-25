@@ -77,6 +77,14 @@ _sync_packaged_skill_copy()
 
 
 @pytest.fixture(autouse=True, scope="session")
+def _scope_tmp_projects_to_basetemp(tmp_path_factory):
+    """Stop project-root searches at pytest's owned temporary sandbox."""
+    basetemp = tmp_path_factory.getbasetemp()
+    marker = basetemp / "pyproject.toml"
+    marker.write_text("[project]\nname = 'fastedit-test-sandbox'\n")
+
+
+@pytest.fixture(autouse=True, scope="session")
 def _isolated_backup_store(tmp_path_factory):
     """Point every BackupStore at a session-scoped tmp dir, not the real one."""
     # The suite sets FASTEDIT_BACKUP_DIR so tests never write into or prune

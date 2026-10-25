@@ -25,3 +25,5 @@ builds_dev/
 
 # Step 21 smoke-test scratch space (script + throwaway project + backups).
 _dev_smoke/
+.scratch/
+.pytest-tmp/

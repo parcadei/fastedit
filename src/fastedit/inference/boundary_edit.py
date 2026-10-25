@@ -12,6 +12,7 @@ from ..mcp.backup import BackupStore, _atomic_write
 from .append_plan import BoundaryEditPlan, plan_boundary_file
 from .boundary_merge import merge_boundary
 from .boundary_model import model_worker
+from .boundary_validation import validate_insertion
 from .supervised_worker import supervised_call
 
 
@@ -29,6 +30,11 @@ def _expected_insert(plan: BoundaryEditPlan) -> bytes:
     eol = plan.eol.encode("ascii")
     if plan.operation == "append":
         prefix = b"" if plan.source_size == 0 or plan.final_newline else eol
+        wants_final_newline = plan.final_newline or plan.source_size == 0
+        if wants_final_newline and payload and not payload.endswith(eol):
+            payload += eol
+        elif not wants_final_newline and payload.endswith(eol):
+            payload = payload[:-len(eol)]
         return prefix + payload
     return payload + (eol if plan.source_size else b"")
 
@@ -53,9 +59,7 @@ def _model_candidate(plan: BoundaryEditPlan, diagnostic: str | None, model_path:
     merged = response.get("merged_code")
     if not isinstance(merged, str):
         raise TypeError("model worker returned no merged_code")
-    # Extraction may strip the transport's EOF newline; restore only that convention.
-    # The exact validator still checks prefix, payload, and suffix bytes.
-    if (plan.operation == "prepend" and plan.context_offset == 0
+    if (plan.context_offset == 0
             and len(plan.input_context) == plan.source_size and plan.final_newline
             and not merged.endswith(("\n", "\r"))):
         merged += plan.eol
@@ -83,9 +87,6 @@ def edit_boundary(path, payload, operation, placement: str | None = None, after_
     if type(max_attempts) is not int or max_attempts < 1:
         raise ValueError("max_attempts must be positive")
     with acquire_edit_lock(target):
-        # Current persistence deliberately caps at 8 MiB because BackupStore and
-        # _atomic_write materialize whole-file contents. Larger streaming backup
-        # integration is not yet safe.
         plan = plan_boundary_file(target, payload, operation=operation, placement=placement,
                                   context_byte_cap=8 * 1024 * 1024, after_prologue=after_prologue)
         if not plan.accepted:
@@ -101,8 +102,8 @@ def edit_boundary(path, payload, operation, placement: str | None = None, after_
         offset = plan.insertion_offset
         if offset < plan.context_offset or offset > plan.context_offset + len(plan.input_context):
             raise ValueError("Insertion boundary is outside model context")
-        context = original
-        local_offset = offset
+        local_offset = offset - plan.context_offset
+        original_context = plan.input_context
         deadline = time.monotonic() + timeout_s
 
         def call(diagnostic):
@@ -110,15 +111,13 @@ def edit_boundary(path, payload, operation, placement: str | None = None, after_
             if remaining <= 0:
                 raise TimeoutError("boundary edit deadline exceeded")
             if generate is not None:
-                result = generate(context, plan.requested_payload, operation, diagnostic)
+                result = generate(original_context, plan.requested_payload, operation, diagnostic)
                 return result.encode(plan.encoding) if isinstance(result, str) else result
             return _model_candidate(plan, diagnostic, model_path, cache_dir, remaining, 4096, 512)
 
-        merged = merge_boundary(context, local_offset, expected, call, max_attempts=max_attempts, deadline=deadline)
-        candidate = original[:offset] + expected + original[offset:]
-        # Candidate comes from validated model output, never synthesized as inference.
-        from .boundary_validation import validate_insertion
-        validate_insertion(original, merged.candidate, offset, expected)
+        merged = merge_boundary(original_context, local_offset, expected, call, max_attempts=max_attempts, deadline=deadline)
+        candidate = original[:plan.context_offset] + merged.candidate + original[plan.context_offset + len(plan.input_context):]
+        validate_insertion(original_context, merged.candidate, local_offset, expected)
         candidate_text = candidate.decode("utf-8-sig" if plan.encoding == "utf-8-sig" else plan.encoding)
         original_text = original.decode("utf-8-sig" if plan.encoding == "utf-8-sig" else plan.encoding)
         from ..lang_attributes import extract_attributes, format_for_path

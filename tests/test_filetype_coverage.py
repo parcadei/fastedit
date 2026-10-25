@@ -26,6 +26,14 @@ import pytest
 CLI_MODULE = [sys.executable, "-m", "fastedit"]
 
 
+@pytest.fixture(autouse=True)
+def _isolate_cli_project_root(tmp_path: Path) -> None:
+    """Keep CLI safety checks scoped to each test's temporary project."""
+    markers = (".git", "pyproject.toml", "package.json")
+    if not any((tmp_path / marker).exists() for marker in markers):
+        (tmp_path / "pyproject.toml").write_text("[project]\nname = 'fastedit-test-project'\n")
+
+
 def run_cli(*args: str, input_bytes: bytes | None = None) -> subprocess.CompletedProcess:
     """Invoke the real `python -m fastedit` CLI as a subprocess, binary-safe."""
     return subprocess.run(

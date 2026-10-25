@@ -59,7 +59,7 @@ def _apply(text: str, operation: dict[str, Any]) -> tuple[str, str | None]:
 
 
 def create_plan(job: JobSpec, job_dir: str | Path, max_file_size: int = DEFAULT_MAX_FILE_SIZE,
-                preview_bytes: int = 4096) -> Path:
+                preview_bytes: int = 4096, boundary_generator=None) -> Path:
     directory = Path(job_dir)
     directory.mkdir(parents=True, exist_ok=True)
     root = job.root.resolve(strict=True)
@@ -90,7 +90,35 @@ def create_plan(job: JobSpec, job_dir: str | Path, max_file_size: int = DEFAULT_
             output = text
             refusal = None
             for operation in job.operations:
-                output, refusal = _apply(output, operation)
+                if operation["kind"] in {"append", "prepend"}:
+                    if not callable(boundary_generator):
+                        refusal = "boundary_generator_required"
+                        break
+                    try:
+                        candidate = boundary_generator(source, operation["content"], operation["kind"], original)
+                        if not isinstance(candidate, bytes):
+                            raise TypeError("boundary_generator_must_return_bytes")
+                        payload_codec = "utf-8" if codec == "utf-8-sig" else codec
+                        payload = operation["content"].encode(payload_codec)
+                        eol = b"\r\n" if b"\r\n" in original else b"\n"
+                        normalized = payload.replace(b"\r\n", b"\n").replace(b"\r", b"\n").replace(b"\n", eol)
+                        if operation["kind"] == "append":
+                            separator = eol if original and not original.endswith((b"\n", b"\r")) else b""
+                            expected = original + separator + normalized
+                            if original.endswith(b"\n") and not normalized.endswith((b"\n", b"\r")) or not original and not normalized.endswith((b"\n", b"\r")):
+                                expected += eol
+                        else:
+                            expected = normalized + (eol if original else b"") + original
+                        if candidate != expected:
+                            raise ValueError("boundary_candidate_mismatch")
+                        if not validate_source_hash(root, record):
+                            raise ValueError("source_changed_during_boundary_generation")
+                        output = candidate.decode(codec)
+                    except Exception as exc:  # noqa: BLE001 -- callback/serialization boundary must refuse every generator failure
+                        refusal = str(exc) or "boundary_generator_failed"
+                        break
+                else:
+                    output, refusal = _apply(output, operation)
                 if refusal:
                     break
             if refusal:

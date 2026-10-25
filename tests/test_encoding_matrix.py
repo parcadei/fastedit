@@ -56,6 +56,14 @@ def run_cli(*args: str, cwd: Path = PROJECT_ROOT) -> subprocess.CompletedProcess
     )
 
 
+@pytest.fixture(autouse=True)
+def _isolate_cli_project_root(tmp_path: Path) -> None:
+    """Keep CLI safety checks scoped to each test's temporary project."""
+    markers = (".git", "pyproject.toml", "package.json")
+    if not any((tmp_path / marker).exists() for marker in markers):
+        (tmp_path / "pyproject.toml").write_text("[project]\nname = 'fastedit-test-project'\n")
+
+
 # --- fixture byte constants (every one built with a bytes literal, never str) ---
 
 LF_SRC = b"def a():\n    return 1\n\n\ndef b():\n    return 2\n"

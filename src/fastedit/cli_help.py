@@ -150,6 +150,16 @@ COMMANDS: tuple[Command, ...] = (
         ),
     ),
     Command(
+        "job",
+        "Plan and manage deterministic batch jobs without a model.",
+        (
+            Example(
+                ("job", "plan", "operations.json", "--out", ".fastedit-job"),
+                ("Review the generated plan before applying; apply, resume, status, cancel, and rollback", "take the job directory."),
+            ),
+        ),
+    ),
+    Command(
         "multi-edit",
         "Apply edits across multiple files; all-or-nothing: nothing written on any failure.",
         (
@@ -164,6 +174,34 @@ COMMANDS: tuple[Command, ...] = (
             Example(
                 ("multi-edit", "--file-edits", "-"),
                 ("'-' reads the JSON list from stdin.",),
+            ),
+        ),
+    ),
+    Command(
+        "append",
+        "Append content to a file using a model-guided, validated boundary edit.",
+        (
+            Example(
+                ("append", "notes.txt", "--content", "Added line"),
+                (
+                    "Uses the local merge model to place content at the file boundary;",
+                    "files over 8 MiB are refused. Structural opt-ins are not yet integrated.",
+                    "--timeout, --cache-dir, --model-path and --max-attempts tune execution.",
+                ),
+            ),
+        ),
+    ),
+    Command(
+        "prepend",
+        "Prepend content to a file using a model-guided, validated boundary edit.",
+        (
+            Example(
+                ("prepend", "notes.txt", "--content", "Added line"),
+                (
+                    "Uses the local merge model to place content at the file boundary;",
+                    "files over 8 MiB are refused. Structural opt-ins are not yet integrated.",
+                    "--timeout, --cache-dir, --model-path and --max-attempts tune execution.",
+                ),
             ),
         ),
     ),

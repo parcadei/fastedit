@@ -35,6 +35,12 @@ from fastedit.inference.chunked_merge import (
     chunked_merge,
 )
 
+
+@pytest.fixture(autouse=True)
+def _isolated_project_root(tmp_path):
+    (tmp_path / 'pyproject.toml').write_text('[project]\nname = "fixture"\nversion = "0.0.0"\n', encoding='utf-8')
+
+
 MD_ORIGINAL = """# Guide
 
 ## Ambiguity handling
