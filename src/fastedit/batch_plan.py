@@ -1,0 +1,157 @@
+from __future__ import annotations
+
+import difflib
+import hashlib
+import json
+import os
+import stat
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+from .batch_manifest import JobSpec, iter_files
+from .io_utils import UnsupportedEncodingError, _decode_source_bytes
+
+PLAN_NAME = "plan.jsonl"
+JOB_NAME = "job.json"
+DEFAULT_MAX_FILE_SIZE = 8 * 1024 * 1024
+
+
+def _sha(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def validate_source_hash(root: str | Path, entry: dict[str, Any]) -> bool:
+    try:
+        path = Path(root).resolve(strict=True) / entry["path"]
+        with path.open("rb") as stream:
+            before = os.fstat(stream.fileno())
+            data = stream.read()
+            after = os.fstat(stream.fileno())
+        return ((before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns) ==
+                (after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns) and _sha(data) == entry["sha256"])
+    except (OSError, KeyError, TypeError):
+        return False
+
+
+def _apply(text: str, operation: dict[str, Any]) -> tuple[str, str | None]:
+    kind = operation["kind"]
+    if kind == "literal_replace":
+        count = text.count(operation["old"])
+        if count != operation["expected_count"]:
+            return text, "expected_count_mismatch"
+        return text.replace(operation["old"], operation["new"]), None
+    if kind == "delete_block":
+        count = text.count(operation["old"])
+        if count != operation["expected_count"]:
+            return text, "expected_count_mismatch"
+        return text.replace(operation["old"], ""), None
+    if kind in {"insert_before", "insert_after"}:
+        count = text.count(operation["anchor"])
+        if count != operation["expected_count"]:
+            return text, "expected_count_mismatch"
+        anchor = operation["anchor"]
+        content = operation["content"]
+        if kind == "insert_before":
+            return text.replace(anchor, content + anchor), None
+        return text.replace(anchor, anchor + content), None
+    return text, "unsupported_operation"
+
+
+def create_plan(job: JobSpec, job_dir: str | Path, max_file_size: int = DEFAULT_MAX_FILE_SIZE,
+                preview_bytes: int = 4096) -> Path:
+    directory = Path(job_dir)
+    directory.mkdir(parents=True, exist_ok=True)
+    root = job.root.resolve(strict=True)
+    metadata = {"version": 1, "root": str(root), "fingerprint": job.fingerprint}
+    metadata_bytes = (json.dumps(metadata, sort_keys=True, separators=(",", ":"), ensure_ascii=False) + "\n").encode()
+    (directory / JOB_NAME).write_bytes(metadata_bytes)
+    records: list[dict[str, Any]] = []
+    staged_dir = directory / "staged"
+    staged_dir.mkdir(exist_ok=True)
+    for source in iter_files(job):
+        rel = source.relative_to(root).as_posix()
+        record: dict[str, Any] = {"path": rel, "status": "planned", "refusals": []}
+        try:
+            with source.open("rb") as stream:
+                before = os.fstat(stream.fileno())
+                if not stat.S_ISREG(before.st_mode):
+                    raise ValueError("not_regular_file")
+                if before.st_size > max_file_size:
+                    raise ValueError("file_exceeds_size_budget")
+                original = stream.read(max_file_size + 1)
+                after = os.fstat(stream.fileno())
+            if len(original) > max_file_size:
+                raise ValueError("file_exceeds_size_budget")
+            if (before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns) != (after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns):
+                raise ValueError("source_changed_while_reading")
+            text, codec = _decode_source_bytes(original, source)
+            record.update({"sha256": _sha(original), "size": len(original), "mode": stat.S_IMODE(before.st_mode), "codec": codec})
+            output = text
+            refusal = None
+            for operation in job.operations:
+                output, refusal = _apply(output, operation)
+                if refusal:
+                    break
+            if refusal:
+                record.update(status="refused", refusals=[{"reason": refusal}])
+            else:
+                encoded = output.encode(codec)
+                name = hashlib.sha256(rel.encode()).hexdigest() + ".out"
+                staged = staged_dir / name
+                staged.write_bytes(encoded)
+                record.update({"output_sha256": _sha(encoded), "staged_path": staged.relative_to(directory).as_posix(),
+                               "preview": "".join(difflib.unified_diff(text.splitlines(keepends=True), output.splitlines(keepends=True), n=3))[:preview_bytes]})
+        except (OSError, ValueError, UnicodeError, UnsupportedEncodingError) as exc:
+            record.update(status="refused", refusals=[{"reason": str(exc) or "unsupported_encoding"}])
+        records.append(record)
+    body = b"".join((json.dumps(r, sort_keys=True, separators=(",", ":"), ensure_ascii=False) + "\n").encode() for r in records)
+    footer = {"type": "footer", "count": len(records), "plan_sha256": _sha(body), "job_sha256": _sha(metadata_bytes)}
+    plan = directory / PLAN_NAME
+    plan.write_bytes(body + (json.dumps(footer, sort_keys=True, separators=(",", ":")) + "\n").encode())
+    return plan
+
+
+def read_plan(plan_path: str | Path, root: str | Path) -> Iterator[dict[str, Any]]:
+    plan = Path(plan_path).resolve(strict=True)
+    directory = plan.parent
+    try:
+        raw = plan.read_bytes()
+        lines = raw.splitlines(keepends=True)
+        if not lines or not lines[-1].endswith(b"\n"):
+            raise ValueError
+        footer = json.loads(lines[-1])
+        body = b"".join(lines[:-1])
+        metadata_raw = (directory / JOB_NAME).read_bytes()
+        metadata = json.loads(metadata_raw)
+        if (footer.get("type") != "footer" or footer.get("count") != len(lines) - 1 or
+                footer.get("plan_sha256") != _sha(body) or footer.get("job_sha256") != _sha(metadata_raw)):
+            raise ValueError
+        resolved_root = Path(root).resolve(strict=True)
+        if metadata.get("version") != 1 or metadata.get("root") != str(resolved_root):
+            raise ValueError
+        entries = [json.loads(line) for line in lines[:-1]]
+        for entry in entries:
+            rel = entry.get("path")
+            if not isinstance(rel, str) or Path(rel).is_absolute() or ".." in Path(rel).parts:
+                raise ValueError
+            if entry.get("status") == "planned":
+                staged = entry.get("staged_path")
+                if not isinstance(staged, str) or Path(staged).is_absolute() or ".." in Path(staged).parts:
+                    raise ValueError
+                target = (directory / staged).resolve(strict=True)
+                if not target.is_relative_to(directory.resolve()):
+                    raise ValueError
+                if _sha(target.read_bytes()) != entry.get("output_sha256"):
+                    raise ValueError
+        yield from entries
+    except (OSError, json.JSONDecodeError, TypeError, KeyError) as exc:
+        raise ValueError("incomplete or tampered plan") from exc
+    except ValueError as exc:
+        if str(exc) == "incomplete or tampered plan":
+            raise
+        raise ValueError("incomplete or tampered plan") from exc
+
+
+def verify_source(entry: dict[str, Any], root: str | Path) -> bool:
+    return validate_source_hash(root, entry)
