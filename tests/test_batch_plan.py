@@ -7,6 +7,7 @@ import pytest
 
 from fastedit.batch_manifest import load_manifest
 from fastedit.batch_plan import create_plan, read_plan, validate_source_hash
+from fastedit.batch_refactor import RenameEntry
 
 
 def make_job(tmp_path):
@@ -34,6 +35,98 @@ def test_valid_two_file_plan_is_review_only_and_hashes_outputs(tmp_path):
         staged = plan.parent / entry["staged_path"]
         assert hashlib.sha256(staged.read_bytes()).hexdigest() == entry["output_sha256"]
         assert validate_source_hash(root, entry)
+
+
+def rename_job(root, *, include=("*.py",), exclude=(), operations=None):
+    return load_manifest({
+        "version": 1, "root": str(root), "include": list(include), "exclude": list(exclude),
+        "operations": operations or [{"kind": "rename_symbol", "definition_file": "a.py", "symbol": "target", "new_name": "renamed", "expected_total": 2}],
+    })
+
+
+def test_rename_plan_uses_real_adapter_entry_and_preserves_sources(tmp_path, monkeypatch):
+    from fastedit import batch_refactor
+    root = tmp_path / "rename-source"
+    root.mkdir()
+    originals = {"a.py": b"def target():\n    return 1\n", "b.py": b"from a import target\ntarget()\n"}
+    for name, data in originals.items():
+        (root / name).write_bytes(data)
+
+    calls = []
+    def adapter_plan(*args):
+        calls.append(args)
+        return iter([
+            RenameEntry(name, hashlib.sha256(data).hexdigest(), data.replace(b"target", b"renamed"),
+                        data.count(b"target"), (root / name).stat())
+            for name, data in originals.items()
+        ])
+    monkeypatch.setattr(batch_refactor, "plan_symbol_rename", adapter_plan)
+    job = rename_job(root, operations=[{
+        "kind": "rename_symbol", "definition_file": "a.py", "symbol": "target",
+        "new_name": "renamed", "expected_total": 3,
+    }])
+    plan = create_plan(job, tmp_path / "rename-job")
+    entries = list(read_plan(plan, root))
+    assert len(calls) == 1
+    assert {entry["path"] for entry in entries} == set(originals)
+    assert {name: (root / name).read_bytes() for name in originals} == originals
+    for entry in entries:
+        assert entry["sha256"] == hashlib.sha256(originals[entry["path"]]).hexdigest()
+        assert entry["output_sha256"] == hashlib.sha256(originals[entry["path"]].replace(b"target", b"renamed")).hexdigest()
+        assert validate_source_hash(root, entry)
+
+
+def test_rename_expected_total_mismatch_refuses_before_plan_mutation(tmp_path, monkeypatch):
+    from fastedit import batch_refactor
+    root = tmp_path / "rename-source"
+    root.mkdir()
+    (root / "a.py").write_text("def target(): pass\n")
+    calls = []
+    monkeypatch.setattr(batch_refactor, "plan_symbol_rename", lambda *args: calls.append(args) or iter(()))
+    job = rename_job(root, operations=[{
+        "kind": "rename_symbol", "definition_file": "a.py", "symbol": "target",
+        "new_name": "renamed", "expected_total": 2,
+    }])
+    job_dir = tmp_path / "job"
+    with pytest.raises(ValueError, match="expected_total mismatch"):
+        create_plan(job, job_dir)
+    assert calls
+    assert not job_dir.exists()
+
+
+def test_rename_excluded_reference_refuses_before_plan_mutation(tmp_path, monkeypatch):
+    from fastedit import batch_refactor
+    root = tmp_path / "rename-source"
+    root.mkdir()
+    for name in ("a.py", "b.py"):
+        (root / name).write_text("def target(): pass\n")
+    calls = []
+    monkeypatch.setattr(batch_refactor, "plan_symbol_rename", lambda *args: calls.append(args) or iter([
+        RenameEntry("a.py", "x", b"renamed", 1, (root / "a.py").stat()),
+        RenameEntry("b.py", "x", b"renamed", 1, (root / "b.py").stat()),
+    ]))
+    job = rename_job(root, include=("a.py",))
+    job_dir = tmp_path / "job"
+    with pytest.raises(ValueError, match="excluded"):
+        create_plan(job, job_dir)
+    assert calls
+    assert not job_dir.exists()
+
+
+def test_rename_mixed_operation_refuses_before_adapter(tmp_path, monkeypatch):
+    from fastedit import batch_refactor
+    root = tmp_path / "rename-source"
+    root.mkdir()
+    calls = []
+    monkeypatch.setattr(batch_refactor, "plan_symbol_rename", lambda *args: calls.append(args))
+    operations = [
+        {"kind": "rename_symbol", "definition_file": "a.py", "symbol": "target", "new_name": "renamed", "expected_total": 2},
+        {"kind": "append", "content": "x"},
+    ]
+    job = rename_job(root, operations=operations)
+    with pytest.raises(ValueError, match="cannot be combined"):
+        create_plan(job, tmp_path / "job")
+    assert calls == []
 
 
 def test_count_mismatch_refuses_file(tmp_path):

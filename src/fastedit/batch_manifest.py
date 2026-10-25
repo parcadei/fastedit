@@ -19,7 +19,7 @@ _OPERATIONS: dict[str, set[str]] = {
     "delete_block": {"kind", "old", "expected_count"},
     "append": {"kind", "content"},
     "prepend": {"kind", "content"},
-    "rename_symbol": {"kind", "old", "new", "qualified"},
+    "rename_symbol": {"kind", "definition_file", "symbol", "new_name", "expected_total"},
 }
 
 
@@ -83,8 +83,18 @@ def load_manifest(source: str | Path | dict[str, Any]) -> JobSpec:
                 raise ValueError(f"{field} must be a string")
         if "expected_count" in op and (type(op["expected_count"]) is not int or op["expected_count"] <= 0):
             raise ValueError("expected_count must be a positive integer")
-        if "qualified" in op and (not isinstance(op["qualified"], str) or not op["qualified"]):
-            raise ValueError("qualified must be a non-empty symbol name")
+        if kind == "rename_symbol":
+            for field in ("symbol", "new_name"):
+                if not isinstance(op[field], str) or not op[field]:
+                    raise ValueError(f"{field} must be a non-empty string")
+            if type(op["expected_total"]) is not int or op["expected_total"] <= 0:
+                raise ValueError("expected_total must be a positive integer")
+            definition_file = op["definition_file"]
+            if not isinstance(definition_file, str) or not definition_file:
+                raise ValueError("definition_file must be a non-empty relative path")
+            path = Path(definition_file)
+            if path.is_absolute() or ".." in path.parts:
+                raise ValueError("definition_file must be a non-empty relative path without '..'")
         normalized.append(dict(op))
     return JobSpec(root, include, exclude, tuple(normalized))
 

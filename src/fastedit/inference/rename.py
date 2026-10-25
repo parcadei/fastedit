@@ -140,6 +140,10 @@ _VALID_KIND_FILTERS = frozenset({"class", "function", "method", "variable"})
 _MIN_REFERENCE_CONFIDENCE = 0.9
 
 
+class RenameAnalysisError(ValueError):
+    """Raised when strict rename analysis cannot establish complete references."""
+
+
 def _ref_passes_filter(ref: dict) -> bool:
     """Return True iff a tldr reference should participate in a rename.
 
@@ -224,7 +228,7 @@ def _extract_json_object(text: str) -> str:
 
 
 def _run_tldr_references(
-    old_name: str, root: Path, scope: str = "workspace",
+    old_name: str, root: Path, scope: str = "workspace", strict: bool = False,
 ) -> dict:
     """Invoke `tldr references` and return the parsed JSON payload.
 
@@ -282,19 +286,46 @@ def _run_tldr_references(
             result = subprocess.run(
                 cmd, capture_output=True, text=True, timeout=60, check=False,
             )
-        except (FileNotFoundError, subprocess.TimeoutExpired, OSError):
+        except (FileNotFoundError, subprocess.TimeoutExpired, OSError) as exc:
+            if strict:
+                raise RenameAnalysisError(
+                    f"tldr references failed ({exc}); install tldr and retry"
+                ) from exc
+            return {"references": []}
+
+        if result.returncode != 0:
+            message = (result.stderr or "").strip() or f"exit status {result.returncode}"
+            if strict:
+                raise RenameAnalysisError(f"tldr references failed: {message}")
             return {"references": []}
 
         payload = _extract_json_object(result.stdout or "")
         if not payload:
+            if strict:
+                raise RenameAnalysisError("tldr references returned no valid JSON object")
             return {"references": []}
         try:
             data = json.loads(payload)
-        except (json.JSONDecodeError, ValueError):
+        except (json.JSONDecodeError, ValueError) as exc:
+            if strict:
+                raise RenameAnalysisError(f"tldr references returned malformed JSON: {exc}") from exc
             return {"references": []}
         if not isinstance(data, dict):
+            if strict:
+                raise RenameAnalysisError("tldr references JSON must be an object")
             return {"references": []}
-        data.setdefault("references", [])
+        refs = data.get("references", [])
+        if not isinstance(refs, list) or any(not isinstance(ref, dict) for ref in refs):
+            if strict:
+                raise RenameAnalysisError("tldr references field must be a list of objects")
+            return {"references": []}
+        truncated = data.get("truncated") is True or data.get("has_more") is True
+        if strict and (truncated or len(refs) >= 10000):
+            raise RenameAnalysisError(
+                "tldr references may be truncated at the 10000-reference limit; "
+                "narrow the rename scope before retrying"
+            )
+        data["references"] = refs
         return data
     finally:
         if tmp_path is not None:
@@ -390,6 +421,7 @@ def do_cross_file_rename(
     supported_exts: set[str] | None = None,
     ignore_dirs: set[str] | None = None,
     kind_filter: str | None = None,
+    strict_references: bool = False,
 ) -> dict:
     """Rename old_name -> new_name across all supported code files under root_dir.
 
@@ -464,7 +496,7 @@ def do_cross_file_rename(
     except OSError:
         pass
 
-    data = _run_tldr_references(old_name, root)
+    data = _run_tldr_references(old_name, root, strict=strict_references)
 
     # kind_filter applies to the definition's kind. When the filter does not
     # match the resolved definition, we return {} rather than silently

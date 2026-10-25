@@ -9,10 +9,11 @@ from pathlib import Path
 
 from ..file_lock import acquire_edit_lock
 from ..mcp.backup import BackupStore, _atomic_write
+from ..resource_hub import acquire_heavy_slot_for_path
+from ..stream_commit import commit_insertion
 from .append_plan import BoundaryEditPlan, plan_boundary_file
 from .boundary_merge import merge_boundary
 from .boundary_model import model_worker
-from .boundary_validation import validate_insertion
 from .supervised_worker import supervised_call
 
 
@@ -59,8 +60,7 @@ def _model_candidate(plan: BoundaryEditPlan, diagnostic: str | None, model_path:
     merged = response.get("merged_code")
     if not isinstance(merged, str):
         raise TypeError("model worker returned no merged_code")
-    if (plan.context_offset == 0
-            and len(plan.input_context) == plan.source_size and plan.final_newline
+    if (plan.context_offset + len(plan.input_context) == plan.source_size and plan.final_newline
             and not merged.endswith(("\n", "\r"))):
         merged += plan.eol
     return merged.encode(plan.encoding)
@@ -86,24 +86,28 @@ def edit_boundary(path, payload, operation, placement: str | None = None, after_
         raise ValueError("timeout_s must be positive")
     if type(max_attempts) is not int or max_attempts < 1:
         raise ValueError("max_attempts must be positive")
-    with acquire_edit_lock(target):
+    with acquire_heavy_slot_for_path(target), acquire_edit_lock(target):
         plan = plan_boundary_file(target, payload, operation=operation, placement=placement,
-                                  context_byte_cap=8 * 1024 * 1024, after_prologue=after_prologue)
+                                  context_byte_cap=1024, after_prologue=after_prologue)
         if not plan.accepted:
             raise ValueError(plan.refusal)
         if plan.placement_mode != placement:
             raise ValueError("Structural placements are not supported by boundary persistence")
         if plan.source_size > 8 * 1024 * 1024:
-            raise ValueError("Boundary edits above 8 MiB are refused until streaming backup integration")
-        original = target.read_bytes()
-        if len(original) != plan.source_size or hashlib.sha256(original).hexdigest() != plan.source_digest:
-            raise ValueError("Target changed while planning")
+            if target.suffix.lower() not in {".txt", ".log"}:
+                raise ValueError("Boundary edits above 8 MiB are refused until streaming backup integration")
+            original = None
+            original_context = plan.input_context
+        else:
+            original = target.read_bytes()
+            if len(original) != plan.source_size or hashlib.sha256(original).hexdigest() != plan.source_digest:
+                raise ValueError("Target changed while planning")
+            original_context = plan.input_context
         expected = _expected_insert(plan)
         offset = plan.insertion_offset
         if offset < plan.context_offset or offset > plan.context_offset + len(plan.input_context):
             raise ValueError("Insertion boundary is outside model context")
         local_offset = offset - plan.context_offset
-        original_context = plan.input_context
         deadline = time.monotonic() + timeout_s
 
         def call(diagnostic):
@@ -116,10 +120,18 @@ def edit_boundary(path, payload, operation, placement: str | None = None, after_
             return _model_candidate(plan, diagnostic, model_path, cache_dir, remaining, 4096, 512)
 
         merged = merge_boundary(original_context, local_offset, expected, call, max_attempts=max_attempts, deadline=deadline)
-        candidate = original[:plan.context_offset] + merged.candidate + original[plan.context_offset + len(plan.input_context):]
-        validate_insertion(original_context, merged.candidate, local_offset, expected)
-        candidate_text = candidate.decode("utf-8-sig" if plan.encoding == "utf-8-sig" else plan.encoding)
-        original_text = original.decode("utf-8-sig" if plan.encoding == "utf-8-sig" else plan.encoding)
+        if original is None:
+            candidate = merged.candidate
+            candidate_text = candidate.decode("utf-8-sig" if plan.encoding == "utf-8-sig" else plan.encoding)
+            original_text = original_context.decode("utf-8-sig" if plan.encoding == "utf-8-sig" else plan.encoding)
+        else:
+            candidate = original[:plan.context_offset] + merged.candidate + original[plan.context_offset + len(plan.input_context):]
+            candidate_text = candidate.decode("utf-8-sig" if plan.encoding == "utf-8-sig" else plan.encoding)
+            original_text = original.decode("utf-8-sig" if plan.encoding == "utf-8-sig" else plan.encoding)
+        if original is None:
+            commit_insertion(target, plan.insertion_offset, expected,
+                             expected_digest=plan.source_digest, expected_stat=plan.source_stat)
+            return BoundaryEditResult(target, merged.attempts, merged.retries, expected)
         from ..lang_attributes import extract_attributes, format_for_path
         from .boundary_validation import BoundaryValidationError
 

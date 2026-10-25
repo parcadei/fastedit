@@ -7,15 +7,22 @@ from typing import Any
 from .inference.append_plan import plan_boundary_file
 from .inference.boundary_edit import _expected_insert, _model_candidate
 from .inference.boundary_merge import merge_boundary
+from .resource_hub import acquire_heavy_slot_for_path
 
 
 def generate_boundary_bytes(original: bytes, payload: str, operation: str, source_path: str | Path,
                             model_config: dict[str, Any]) -> bytes:
     """Plan and model a boundary insertion without modifying its source."""
     path = Path(source_path)
+    with acquire_heavy_slot_for_path(path):
+        return _generate_boundary_bytes(original, payload, operation, path, model_config)
+
+
+def _generate_boundary_bytes(original: bytes, payload: str, operation: str, path: Path,
+                             model_config: dict[str, Any]) -> bytes:
     plan = plan_boundary_file(path, payload, operation=operation,
                               placement="eof" if operation == "append" else "bof",
-                              context_byte_cap=16 * 1024)
+                              context_byte_cap=1024)
     if not plan.accepted:
         raise ValueError(plan.refusal)
     digest = hashlib.sha256(original).hexdigest()

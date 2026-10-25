@@ -226,6 +226,36 @@ class BackupStore:
     def _meta_path(self, file_path: str) -> Path:
         return self._dir / f"{self._hash(file_path)}.meta"
 
+    def save_file(self, file_path: str, source_path: str | Path) -> Path:
+        """Stream a source file into a durable backup; return its reference."""
+        file_path = str(file_path)
+        ts = time.time_ns()
+        target = self._dir / f"{self._hash(file_path)}-{ts:020d}.bak"
+        while target.exists():
+            ts += 1
+            target = self._dir / f"{self._hash(file_path)}-{ts:020d}.bak"
+        fd, tmp = tempfile.mkstemp(dir=self._dir, suffix=".tmp")
+        closed = False
+        try:
+            with open(source_path, "rb") as source:
+                while chunk := source.read(65536):
+                    write_all(fd, chunk)
+            os.fsync(fd)
+            closed = True
+            os.close(fd)
+            os.replace(tmp, target)
+            _fsync_directory(self._dir)
+        except BaseException:
+            if not closed:
+                with contextlib.suppress(OSError):
+                    os.close(fd)
+            with contextlib.suppress(OSError):
+                os.unlink(tmp)
+            raise
+        _atomic_write(self._meta_path(file_path), file_path.encode("utf-8", "surrogateescape"))
+        self._prune_per_file(file_path)
+        return target
+
     def __setitem__(self, file_path: str, data: bytes) -> None:
         """Store *data* as a NEW timestamped backup for *file_path*.
 

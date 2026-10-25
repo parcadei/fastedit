@@ -61,8 +61,53 @@ def _apply(text: str, operation: dict[str, Any]) -> tuple[str, str | None]:
 def create_plan(job: JobSpec, job_dir: str | Path, max_file_size: int = DEFAULT_MAX_FILE_SIZE,
                 preview_bytes: int = 4096, boundary_generator=None) -> Path:
     directory = Path(job_dir)
-    directory.mkdir(parents=True, exist_ok=True)
     root = job.root.resolve(strict=True)
+    rename_ops = [op for op in job.operations if op["kind"] == "rename_symbol"]
+    if rename_ops and len(job.operations) != 1:
+        raise ValueError("rename_symbol cannot be combined with other operations")
+    if rename_ops:
+        from .batch_refactor import plan_symbol_rename
+
+        operation = rename_ops[0]
+        entries = list(plan_symbol_rename(root, operation["definition_file"], operation["symbol"], operation["new_name"]))
+        if sum(entry.count for entry in entries) != operation["expected_total"]:
+            raise ValueError("rename_symbol expected_total mismatch")
+        selected = {path.relative_to(root).as_posix() for path in iter_files(job)}
+        for entry in entries:
+            if entry.path not in selected:
+                raise ValueError(f"rename_symbol reference is excluded by include/exclude patterns: {entry.path}")
+        directory.mkdir(parents=True, exist_ok=True)
+        metadata = {"version": 1, "root": str(root), "fingerprint": job.fingerprint}
+        metadata_bytes = (json.dumps(metadata, sort_keys=True, separators=(",", ":"), ensure_ascii=False) + "\n").encode()
+        (directory / JOB_NAME).write_bytes(metadata_bytes)
+        staged_dir = directory / "staged"
+        staged_dir.mkdir(exist_ok=True)
+        records = []
+        for entry in entries:
+            source = root / entry.path
+            original = source.read_bytes()
+            output = entry.new_bytes
+            if len(original) > max_file_size:
+                raise ValueError(f"file_exceeds_size_budget: {entry.path}")
+            if _sha(original) != entry.old_digest:
+                raise ValueError(f"source_changed_during_planning: {entry.path}")
+            try:
+                text, codec = _decode_source_bytes(original, source)
+                output_text = output.decode(codec)
+            except (UnicodeError, UnsupportedEncodingError) as exc:
+                raise ValueError(f"rename output encoding mismatch: {entry.path}") from exc
+            staged = staged_dir / (hashlib.sha256(entry.path.encode()).hexdigest() + ".out")
+            staged.write_bytes(output)
+            records.append({"path": entry.path, "status": "planned", "refusals": [], "sha256": _sha(original),
+                            "size": len(original), "mode": stat.S_IMODE(entry.read_stat.st_mode), "codec": codec,
+                            "output_sha256": _sha(output), "staged_path": staged.relative_to(directory).as_posix(),
+                            "preview": "".join(difflib.unified_diff(text.splitlines(keepends=True), output_text.splitlines(keepends=True), n=3))[:preview_bytes]})
+        body = b"".join((json.dumps(r, sort_keys=True, separators=(",", ":"), ensure_ascii=False) + "\n").encode() for r in records)
+        footer = {"type": "footer", "count": len(records), "plan_sha256": _sha(body), "job_sha256": _sha(metadata_bytes)}
+        plan = directory / PLAN_NAME
+        plan.write_bytes(body + (json.dumps(footer, sort_keys=True, separators=(",", ":")) + "\n").encode())
+        return plan
+    directory.mkdir(parents=True, exist_ok=True)
     metadata = {"version": 1, "root": str(root), "fingerprint": job.fingerprint}
     metadata_bytes = (json.dumps(metadata, sort_keys=True, separators=(",", ":"), ensure_ascii=False) + "\n").encode()
     (directory / JOB_NAME).write_bytes(metadata_bytes)

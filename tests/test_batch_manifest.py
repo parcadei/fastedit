@@ -29,6 +29,28 @@ def test_invalid_manifest(tmp_path, changes):
         load_manifest(manifest(tmp_path, **changes))
 
 
+def test_valid_rename_symbol_schema(tmp_path):
+    operation = {"kind": "rename_symbol", "definition_file": "src/module.py", "symbol": "old_name",
+                 "new_name": "new_name", "expected_total": 2}
+    job = load_manifest(manifest(tmp_path, operations=[operation]))
+    assert job.operations == (operation,)
+
+
+@pytest.mark.parametrize("changes", [
+    {"definition_file": ""}, {"definition_file": "/absolute.py"},
+    {"definition_file": "../outside.py"}, {"definition_file": "src/../outside.py"},
+    {"symbol": ""}, {"symbol": 1}, {"new_name": ""}, {"new_name": None},
+    {"expected_total": 0}, {"expected_total": -1}, {"expected_total": True},
+    {"expected_total": 1.5},
+])
+def test_invalid_rename_symbol_schema(tmp_path, changes):
+    operation = {"kind": "rename_symbol", "definition_file": "src/module.py", "symbol": "old_name",
+                 "new_name": "new_name", "expected_total": 2}
+    operation.update(changes)
+    with pytest.raises(ValueError):
+        load_manifest(manifest(tmp_path, operations=[operation]))
+
+
 def test_root_is_resolved(tmp_path):
     outside = tmp_path.parent / (tmp_path.name + "-outside.txt")
     outside.write_text("ok")

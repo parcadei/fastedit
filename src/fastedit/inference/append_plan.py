@@ -184,6 +184,10 @@ def _build_plan(
             pending, _ = decoder.getstate()
             if pending:
                 raw = raw[: -len(pending)]
+        if operation == "append" and offset:
+            selected = b"".join(raw.splitlines(keepends=True)[-8:])
+            offset += len(raw) - len(selected)
+            raw = selected
     stream.seek(0)
     prefix_hash = hashlib.sha256()
     remaining = offset
