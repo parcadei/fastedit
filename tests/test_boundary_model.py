@@ -50,6 +50,14 @@ def setup(monkeypatch, tmp_path, events):
 
     monkeypatch.setattr("fastedit.resource_hub.acquire_model_slot", lambda **kw: Lease())
     monkeypatch.setattr("fastedit.inference.mlx_engine.MLXEngine", Engine)
+    monkeypatch.setattr(
+        boundary_model,
+        "_load_mlx_memory_api",
+        lambda: SimpleNamespace(
+            set_memory_limit=lambda limit: events.append(("memory_limit", limit)),
+            set_cache_limit=lambda limit: events.append(("cache_limit", limit)),
+        ),
+    )
     return model, cache
 
 
@@ -66,8 +74,8 @@ def test_acquires_before_engine_and_returns_shape(monkeypatch, tmp_path):
     events = []
     model, cache = setup(monkeypatch, tmp_path, events)
     result = boundary_model.model_worker(request(model, cache))
-    assert [event[0] for event in events] == ["acquire", "construct", "generate", "release"]
-    assert events[1][1:] == (str(model), str(cache), 12)
+    assert [event[0] for event in events] == ["acquire", "memory_limit", "cache_limit", "construct", "generate", "release"]
+    assert events[3][1:] == (str(model), str(cache), 12)
     assert set(result) == {"merged_code", "tokens", "latency", "truncated"}
     assert result["merged_code"] == "updated"
 
@@ -91,4 +99,32 @@ def test_generation_cap_is_bounded_by_reserved_output(monkeypatch, tmp_path):
     events = []
     model, cache = setup(monkeypatch, tmp_path, events)
     boundary_model.model_worker(request(model, cache, max_new_tokens=50, reserve_output_tokens=7))
-    assert events[1][3] == 7
+    assert events[3][3] == 7
+
+
+@pytest.mark.parametrize("requested", [1000, 16 * 1024**3])
+def test_memory_limit_applied_before_engine_and_request_is_capped(monkeypatch, tmp_path, requested):
+    events = []
+    model, cache = setup(monkeypatch, tmp_path, events)
+    boundary_model.model_worker(request(model, cache, max_memory_bytes=requested))
+    assert [event[0] for event in events] == ["acquire", "memory_limit", "cache_limit", "construct", "generate", "release"]
+    assert events[1] == ("memory_limit", min(requested, 4 * 1024**3))
+    assert events[2] == ("cache_limit", min(requested, 256 * 1024**2))
+
+
+@pytest.mark.parametrize("requested", [-1, 0, 1.5, True, "1000"])
+def test_invalid_memory_limit_refuses(monkeypatch, tmp_path, requested):
+    events = []
+    model, cache = setup(monkeypatch, tmp_path, events)
+    with pytest.raises(ValueError, match="max_memory_bytes must be a positive integer"):
+        boundary_model.model_worker(request(model, cache, max_memory_bytes=requested))
+    assert not any(event[0] == "construct" for event in events)
+
+
+def test_missing_memory_limit_capability_is_clear(monkeypatch, tmp_path):
+    events = []
+    model, cache = setup(monkeypatch, tmp_path, events)
+    monkeypatch.setattr(boundary_model, "_load_mlx_memory_api", lambda: SimpleNamespace(set_memory_limit=lambda _: None))
+    with pytest.raises(RuntimeError, match="does not support required memory and cache limits"):
+        boundary_model.model_worker(request(model, cache))
+    assert not any(event[0] == "construct" for event in events)
