@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import time
+import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -117,6 +119,63 @@ def edit_boundary(path, payload, operation, placement: str | None = None, after_
         # Candidate comes from validated model output, never synthesized as inference.
         from .boundary_validation import validate_insertion
         validate_insertion(original, merged.candidate, offset, expected)
+        candidate_text = candidate.decode("utf-8-sig" if plan.encoding == "utf-8-sig" else plan.encoding)
+        original_text = original.decode("utf-8-sig" if plan.encoding == "utf-8-sig" else plan.encoding)
+        from ..lang_attributes import extract_attributes, format_for_path
+        from .boundary_validation import BoundaryValidationError
+
+        fmt = format_for_path(target)
+        if fmt is not None:
+            from collections import Counter
+
+            original_unclosed = Counter(
+                (trait.kind, trait.value)
+                for trait in extract_attributes(original_text, fmt)
+                if trait.kind in {"md_fence_unclosed", "md_frontmatter_unclosed"}
+            )
+            candidate_unclosed = Counter(
+                (trait.kind, trait.value)
+                for trait in extract_attributes(candidate_text, fmt)
+                if trait.kind in {"md_fence_unclosed", "md_frontmatter_unclosed"}
+            )
+            if candidate_unclosed - original_unclosed:
+                raise BoundaryValidationError(
+                    f"new unclosed Markdown structure: {candidate_unclosed - original_unclosed}"
+                )
+
+        suffix = target.suffix.lower()
+        if suffix == ".toml":
+            try:
+                tomllib.loads(original_text)
+            except tomllib.TOMLDecodeError:
+                pass
+            else:
+                try:
+                    tomllib.loads(candidate_text)
+                except tomllib.TOMLDecodeError as exc:
+                    raise BoundaryValidationError(f"candidate is invalid TOML: {exc}") from exc
+        elif suffix == ".json":
+            try:
+                json.loads(original_text)
+            except json.JSONDecodeError:
+                pass
+            else:
+                try:
+                    json.loads(candidate_text)
+                except json.JSONDecodeError as exc:
+                    raise BoundaryValidationError(f"candidate is invalid JSON: {exc}") from exc
+        else:
+            from ..data_gen.ast_analyzer import detect_language, parse_code
+
+            language = detect_language(target)
+            if language is not None:
+                try:
+                    original_tree = parse_code(original_text, language)
+                    candidate_tree = parse_code(candidate_text, language)
+                except Exception as exc:
+                    raise ValueError(f"tree-sitter validation unavailable for {language}: {exc}") from exc
+                if not original_tree.root_node.has_error and candidate_tree.root_node.has_error:
+                    raise BoundaryValidationError(f"candidate has a tree-sitter syntax error ({language})")
         encoded = candidate.decode(plan.encoding)
         backups = BackupStore()
         _atomic_write(target, encoded, backups=backups, encoding=plan.encoding,
