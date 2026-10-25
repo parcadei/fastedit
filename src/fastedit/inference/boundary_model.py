@@ -1,9 +1,14 @@
 from __future__ import annotations
 
 import inspect
+import logging
 import time
 from pathlib import Path
 from typing import Any
+
+logger = logging.getLogger(__name__)
+_DEFAULT_MLX_MEMORY_BYTES = 4 * 1024**3
+_MAX_MLX_CACHE_BYTES = 256 * 1024**2
 
 
 def model_worker(request: dict[str, Any]) -> dict[str, Any]:
@@ -39,6 +44,9 @@ def model_worker(request: dict[str, Any]) -> dict[str, Any]:
     with acquire_model_slot(file=str(model_path)):
         from .merge import build_prompt
         from .mlx_engine import MLXEngine
+        mx = _load_mlx_memory_api()
+        memory_cap = _mlx_memory_cap(mx, request.get("max_memory_bytes"))
+        _apply_mlx_memory_limits(mx, memory_cap)
         constructor_cap = min(generation_cap, reserve)
         kwargs = _engine_kwargs(MLXEngine, str(model_path), str(cache_dir), constructor_cap)
         engine = MLXEngine(**kwargs)
@@ -73,6 +81,48 @@ def model_worker(request: dict[str, Any]) -> dict[str, Any]:
             release = getattr(engine, "close", None)
             if callable(release):
                 release()
+
+
+def _load_mlx_memory_api() -> Any:
+    try:
+        import mlx.core as mx
+    except ImportError as error:
+        raise RuntimeError("MLX memory limits are required for the MLX model worker") from error
+    if not callable(getattr(mx, "set_memory_limit", None)) or not callable(getattr(mx, "set_cache_limit", None)):
+        raise RuntimeError("installed MLX does not support required memory and cache limits")  # noqa: TRY004 -- missing backend capability, not invalid user type
+    return mx
+
+
+def _mlx_memory_cap(mx: Any, requested: Any = None) -> int:
+    """Choose a conservative cap, never exceeding an explicit request or device recommendation."""
+    recommended = None
+    metal = getattr(mx, "metal", None)
+    device_info = getattr(metal, "device_info", None)
+    if callable(device_info):
+        try:
+            info = device_info()
+            value = info.get("recommendedMaxWorkingSetSize") if isinstance(info, dict) else None
+            if isinstance(value, int) and not isinstance(value, bool) and value > 0:
+                recommended = value
+        except (RuntimeError, ValueError, AttributeError) as error:
+            logger.warning("MLX device memory recommendation unavailable; using conservative memory cap: %s", error)
+    cap = min(_DEFAULT_MLX_MEMORY_BYTES, recommended // 2) if recommended else _DEFAULT_MLX_MEMORY_BYTES
+    if requested is not None:
+        requested = _positive_int(requested, "max_memory_bytes")
+        cap = min(cap, requested)
+    return max(1, cap)
+
+
+def _apply_mlx_memory_limits(mx: Any, memory_cap: int) -> None:
+    if not callable(getattr(mx, "set_memory_limit", None)) or not callable(
+        getattr(mx, "set_cache_limit", None)
+    ):
+        raise RuntimeError("installed MLX does not support required memory and cache limits")  # noqa: TRY004 -- missing backend capability, not invalid user type
+    try:
+        mx.set_memory_limit(memory_cap)
+        mx.set_cache_limit(min(memory_cap, _MAX_MLX_CACHE_BYTES))
+    except Exception as error:
+        raise RuntimeError(f"failed to apply required MLX memory limits: {error}") from error
 
 
 def _positive_int(value: Any, name: str) -> int:
