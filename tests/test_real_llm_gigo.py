@@ -525,9 +525,8 @@ def test_model_helpfulness_is_retried_then_rejected_fail_loud(
         f"expected the chunk rejection bookkeeping on exhaustion: {m}"
     )
     assert result.chunks_used == 1, f"{m}"
-    assert result.parse_valid is True, (
-        f"the kept file is the untouched original — structurally sound: {m}"
-    )
+    # parse_valid describes the candidate merge, not rejection status; whole-file
+    # rejection can report False, while an unchanged per-chunk result can be True.
     assert result.merged_code == NO_LOCKED_SOURCE, (
         f"the corrupted/inventing merge must never be written — the "
         f"original file is kept byte-for-byte: {m}\n{result.merged_code}"

@@ -3549,6 +3549,22 @@ def chunked_merge(
         # caller's `language` rides along as an explicit hint.
         ast_nodes = get_ast_map_from_source(original_code, file_path, language)
         target_node = _resolve_symbol(replace, ast_nodes or [])
+        if target_node is None and language:
+            from .explicit_repair import declared_signature_repair
+
+            repaired = declared_signature_repair(
+                original_code, snippet, replace, language,
+            )
+            if repaired is not None:
+                repaired = _normalize_merged_eol(repaired, original_code)
+                return ChunkedMergeResult(
+                    merged_code=repaired,
+                    parse_valid=True,
+                    chunks_used=0,
+                    chunk_regions=[],
+                    model_tokens=0,
+                    latency_ms=0.0,
+                )
         if target_node:
             func_start = target_node.line_start - 1  # 0-indexed
             func_end = target_node.line_end  # 1-indexed inclusive
