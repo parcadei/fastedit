@@ -30,6 +30,7 @@ from .snippet_analysis import (
     _merge_overlapping_regions,
     _snippet_defines_new_symbols,
 )
+from .tail_target import locate_valid_tail
 
 _MAX_BLOCK_LINES = 100  # Narrow functions larger than this to sub-blocks
 
@@ -361,9 +362,13 @@ def locate_chunks(
         normalize_bare_cr_for_ast(original_code), file_path, language,
     )
 
+    if replace and language:
+        tail_region = locate_valid_tail(original_code, snippet, replace, file_path, language)
+        if tail_region is not None:
+            return [ChunkRegion(tail_region[0], tail_region[1], [replace])]
+
     if not ast_nodes:
-        # Step D2: no grammar resolved — the file is AST-less (``.txt``,
-        # ``.log``, any unresolvable language). The snippet's UNIQUE
+        # Step D2: no grammar resolved — the file is AST-less (``.txt``,        # ``.log``, any unresolvable language). The snippet's UNIQUE
         # context lines are anchors: each yields a window chunk sized to
         # the measured model context budget, so a structureless file of
         # ANY size is editable and the model still sees only a slice.
