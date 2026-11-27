@@ -118,7 +118,7 @@ def supervised_call(
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 _stop(process)
-                raise WorkerTimeout("worker timed out")
+                raise WorkerTimeout(f"model worker timed out after {timeout_s:g} s")
             process.join(min(0.05, remaining))
         process.join()
         code = process.exitcode

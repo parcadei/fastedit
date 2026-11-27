@@ -8,7 +8,6 @@ from pathlib import Path
 import pytest
 
 
-@pytest.mark.llm
 @pytest.mark.parametrize(
     ("operation", "filename", "original", "content", "flag", "expected"),
     [
@@ -74,8 +73,6 @@ def test_boundary_structural_cli(
             "--content",
             content,
             flag,
-            "--cache-dir",
-            str(tmp_path / "model-cache"),
         ],
         cwd=Path(__file__).resolve().parents[1],
         env=env,

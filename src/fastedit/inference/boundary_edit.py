@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import time
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
@@ -12,7 +11,6 @@ from ..mcp.backup import BackupStore, _atomic_write
 from ..resource_hub import acquire_heavy_slot_for_path
 from ..stream_commit import commit_insertion
 from .append_plan import BoundaryEditPlan, plan_boundary_file
-from .boundary_merge import merge_boundary
 from .boundary_model import model_worker
 from .boundary_normalize import normalize_boundary_payload
 from .boundary_transport import protect_existing_whitespace
@@ -22,9 +20,8 @@ from .supervised_worker import supervised_call
 @dataclass(frozen=True, slots=True)
 class BoundaryEditResult:
     path: Path
-    attempts: int
-    retries: int
     inserted: bytes
+    lines: int
 
 
 def _validate_boundary_syntax(original_bytes: bytes, candidate_bytes: bytes, target_path: str | Path, encoding: str) -> None:
@@ -153,10 +150,37 @@ def _model_candidate(plan: BoundaryEditPlan, diagnostic: str | None, model_path:
     return restore_whitespace(encoded)
 
 
+def refuse_append_inside_open_fence(original: bytes, encoding: str, target_path: str | Path) -> None:
+    """Refuse an end-of-file append when the whole file ends inside an unclosed code fence."""
+    # Judged on the WHOLE file, never on a bounded tail: a tail window can cut a balanced
+    # fence in half and make a healthy file look unclosed (issue 30, R5). The fence rule
+    # comes from the format's declared traits (lang_attributes), so a ``` inside a Python
+    # string is never mistaken for a Markdown fence.
+    from ..lang_attributes import extract_attributes, format_for_path
 
-def edit_boundary(path, payload, operation, placement: str | None = None, after_prologue=False, generate=None,
-                  model_path=None, cache_dir=None, timeout_s=60, max_attempts=3):
-    """Safely insert payload at a supported source boundary after model validation."""
+    fmt = format_for_path(Path(target_path))
+    if fmt is None:
+        return
+    text = original.decode("utf-8" if encoding == "utf-8-sig" else encoding)
+    if any(trait.kind == "md_fence_unclosed" for trait in extract_attributes(text, fmt)):
+        raise ValueError("file ends inside an unclosed code fence; appended text would land inside it")
+
+
+def _payload_lines(payload: str) -> int:
+    """Lines the caller asked to add; separators and placement padding are not counted."""
+    # Counted on the payload itself: the inserted bytes also carry the separator that ends an
+    # unterminated last line, a JSON comma, or the blank line before a Python main guard.
+    return payload.count("\n") + (1 if payload and not payload.endswith("\n") else 0)
+
+
+def edit_boundary(path, payload, operation, placement: str | None = None, after_prologue=False):
+    """Insert payload at a supported source boundary, hermetically (no model, zero tokens).
+
+    The candidate is the original bytes with the exact planned insertion spliced in at the
+    planned offset. A model only retyped context plus insertion and the result was accepted
+    solely when it was byte-identical to this splice, so it could add nothing and failed on
+    fences, long payloads and multi-byte text (issues 29, 30, 31).
+    """
     target = Path(path)
     if operation not in ("append", "prepend"):
         raise ValueError("operation must be append or prepend")
@@ -164,61 +188,31 @@ def edit_boundary(path, payload, operation, placement: str | None = None, after_
         placement = "eof" if operation == "append" else "bof"
     if placement not in ({"eof", "as-last-member", "json-object", "json-array", "python-main-guard"} if operation == "append" else {"bof"}):
         raise ValueError("Unsupported placement")
-    if generate is None and (not model_path or not cache_dir):
-        raise ValueError("model_path and cache_dir are required for the default model")
-    if generate is not None and not callable(generate):
-        raise TypeError("generate must be callable")
-    if type(timeout_s) not in (int, float):
-        raise TypeError("timeout_s must be a number")
-    if timeout_s <= 0:
-        raise ValueError("timeout_s must be positive")
-    if type(max_attempts) is not int or max_attempts < 1:
-        raise ValueError("max_attempts must be positive")
     with acquire_heavy_slot_for_path(target), acquire_edit_lock(target):
         plan = plan_boundary_file(target, payload, operation=operation, placement=placement,
                                   context_byte_cap=1024, after_prologue=after_prologue)
         if not plan.accepted:
             raise ValueError(plan.refusal)
+        expected = _expected_insert(plan)
 
         if plan.source_size > 8 * 1024 * 1024:
             if target.suffix.lower() not in {".txt", ".log"}:
                 raise ValueError("Boundary edits above 8 MiB are refused until streaming backup integration")
-            original = None
-            original_context = plan.input_context
-        else:
-            original = target.read_bytes()
-            if len(original) != plan.source_size or hashlib.sha256(original).hexdigest() != plan.source_digest:
-                raise ValueError("Target changed while planning")
-            original_context = plan.input_context
-        expected = _expected_insert(plan)
-        offset = plan.insertion_offset
-        if offset < plan.context_offset or offset > plan.context_offset + len(plan.input_context):
-            raise ValueError("Insertion boundary is outside model context")
-        local_offset = offset - plan.context_offset
-        deadline = time.monotonic() + timeout_s
-
-        def call(diagnostic):
-            remaining = deadline - time.monotonic()
-            if remaining <= 0:
-                raise TimeoutError("boundary edit deadline exceeded")
-            if generate is not None:
-                result = generate(original_context, plan.requested_payload, operation, diagnostic)
-                return result.encode(plan.encoding) if isinstance(result, str) else result
-            return _model_candidate(plan, diagnostic, model_path, cache_dir, remaining, 4096, 512)
-
-        merged = merge_boundary(original_context, local_offset, expected, call, max_attempts=max_attempts, deadline=deadline)
-        if original is None:
-            candidate = merged.candidate
-        else:
-            candidate = original[:plan.context_offset] + merged.candidate + original[plan.context_offset + len(plan.input_context):]
-        if original is None:
             commit_insertion(target, plan.insertion_offset, expected,
                              expected_digest=plan.source_digest, expected_stat=plan.source_stat)
-            return BoundaryEditResult(target, merged.attempts, merged.retries, expected)
+            return BoundaryEditResult(target, expected, _payload_lines(plan.requested_payload))
+
+        original = target.read_bytes()
+        if len(original) != plan.source_size or hashlib.sha256(original).hexdigest() != plan.source_digest:
+            raise ValueError("Target changed while planning")
+        if operation == "append" and placement == "eof":
+            refuse_append_inside_open_fence(original, plan.encoding, target)
+        offset = plan.insertion_offset
+        candidate = original[:offset] + expected + original[offset:]
         _validate_boundary_syntax(original, candidate, target, plan.encoding)
 
         encoded = candidate.decode(plan.encoding)
         backups = BackupStore()
         _atomic_write(target, encoded, backups=backups, encoding=plan.encoding,
                       expected_stat=plan.source_stat)
-        return BoundaryEditResult(target, merged.attempts, merged.retries, expected)
+        return BoundaryEditResult(target, expected, _payload_lines(plan.requested_payload))

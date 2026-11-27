@@ -130,19 +130,6 @@ def _prologue_end(raw: bytes, encoding: str) -> int:
     return start
 
 
-def _closed_fences(text: str) -> bool:
-    opened: tuple[str, int] | None = None
-    for line in text.splitlines():
-        match = re.match(r"^\s*(`{3,}|~{3,})", line)
-        if match:
-            fence = match.group(1)
-            if opened is None:
-                opened = (fence[0], len(fence))
-            elif fence[0] == opened[0] and len(fence) >= opened[1]:
-                opened = None
-    return opened is None
-
-
 def _build_plan(
     stream,
     payload: str,
@@ -269,12 +256,6 @@ def _build_plan(
         raise AppendPlanError(
             "Protected prepend prologue requires explicit after_prologue placement"
         )
-    if (
-        operation == "append"
-        and re.search(r"(?m)^\s*(```|~~~)", text)
-        and not _closed_fences(text)
-    ):
-        raise AppendPlanError("Unclosed Markdown fence in bounded context")
     if placement not in (
         "eof",
         "bof",

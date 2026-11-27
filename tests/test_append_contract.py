@@ -8,7 +8,6 @@ from pathlib import Path
 import pytest
 
 
-@pytest.mark.llm
 @pytest.mark.parametrize(
     ("operation", "original", "content", "expected"),
     [
@@ -39,8 +38,6 @@ def test_boundary_cli_preserves_exact_file_bytes(
             str(target),
             "--content",
             content,
-            "--cache-dir",
-            str(tmp_path / "model-cache"),
         ],
         cwd=Path(__file__).resolve().parents[1],
         env=env,

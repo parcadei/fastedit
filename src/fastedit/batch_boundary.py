@@ -7,7 +7,11 @@ from typing import Any
 
 from .file_lock import acquire_edit_lock
 from .inference.append_plan import plan_boundary_file
-from .inference.boundary_edit import _expected_insert, _model_candidate
+from .inference.boundary_edit import (
+    _expected_insert,
+    _model_candidate,
+    refuse_append_inside_open_fence,
+)
 from .inference.boundary_merge import merge_boundary
 from .mcp.backup import _atomic_write
 from .resource_hub import acquire_heavy_slot_for_path
@@ -52,6 +56,9 @@ def _generate_boundary_bytes(original: bytes, payload: str, operation: str, path
                               context_byte_cap=1024)
     if not plan.accepted:
         raise ValueError(plan.refusal)
+    if operation == "append":
+        # The planner no longer judges fences on a bounded tail; the whole-file gate lives here.
+        refuse_append_inside_open_fence(original, plan.encoding, path)
     digest = hashlib.sha256(original).hexdigest()
     if plan.source_digest != digest:
         raise ValueError("source changed while planning")

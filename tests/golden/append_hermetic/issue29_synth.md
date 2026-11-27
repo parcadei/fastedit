@@ -1,0 +1,43 @@
+- [xxxxxx.xx xxx xx ~xxx xxxxx](xxxxxx-xx-xxxx-xxxxx-xxx-xxxxx.xx) — xxxxx: xx-xxxxxxx xxxxxx, xxx'x xxxx xxxxxx.xx xx xx xxxxx
+- [xxxxxxxxxx xxxxxx xxx xx xxxx x.x xx, xxxxxx xxxx](xxxxxxxx-xxxxxxxxxx-xxxxxx-xxx-xx-xxxx-xxxx.xx) — xxxxx: xxxxx xxxxxx xxx .xxxxxx/xxxxxx xxxxxxxxxxx
+- [xxxxxx xxxxxx xxxxxx xxx xxxxx](xxxxxxxx-xxxxxx-xxxxx-xxx-xxxxx.xx) — xxxxxxxx xxxxxxx: xxxx-xxxx xxx, xx xxxxx/xxxxxxxx xxxx xxx xxxxxxxxx
+- [xxxxxx xxxxxxxxxxxx xxxx xxxxxxxx xxxxx](xxxxxxxx-xxxxxx-xxxxxxxxxxxx-xxxx-xxxxxxxx-xxxxx.xx) — xxxx xxxxx xx xx xxxxxx xxxxxxxx xxxxxx xxxxxxx xxxx xxxx/xxxxx xxxxxxxx, xxx xxx
+- [xxxxxx xxxxx xxxxxxx xxxx xxxxx xx xxxxx xxxxx](xxxxxxxx-xxxxxx-xxxxx-xxxxxx-xxxxx-xxxxx-xxxxxxx.xx) — xxx xxxx/xxx xxxxx xxxxxxx xxxxx; x xxxxxx xxxxxxxxxxx xxxxx xxxxxxxxx
+- [xxxxx xxx xxxxx.xxxx: xxxx xxxxxxxxx xxxxxx xxxxxxxx](xxxxxxxx-xxxxx-xxx-xxxxx-xxxx.xx) — xx-xxxxxx xx xxxxxxxx; x xxxxxx'x xxx/xxxxxx xx xxx
+- [xxxxx xxxx xxxxxxxx xxxxxxx xxx/](xxxxxxxx-xxxx-xxxxxxxx-xx-xxxxx-xx-xxxxxxx.xx) — xxx --xx-xxxxx; xxxxx xxxxxxxx xxxxx xxx/.xxxxx.xxx.xxxxx
+- [xxxxxxx — xxxxxxx xxxxxxxx](xxxxxxxx-xxxxx-xxxxxxxx.xx) — xxx xxxxxxx xxxx xxxx xxxxxxxx xxxx xxxx xxxx; xxxxxx xx xxxxxxx: `xxxxxxx xxxxxx "<xxxxxxx>" <xxxxxx>`
+- [xxxxxxxx xxxxxx xxx xxxx xxxxxxxx](xxxxxxxx-xxxxxxxx-xxxxxx-xxxx-xxxxxxxx.xx) — xxxxx xxxxxxxx xxxx-xxxxx xxxxxx; --xxxxxx xxx xxxxxxxx; xxxx xxx xxxx xxxxx xxxx xxxxx
+- [xxxxxx-xxxx xxxxxxxx xx xx xxxxxxxxxxxx xxxxxx](xxxxxx-xxxx-xxxxxxxx-xx-xx-xxxxxxxxxxxx-xxxxxx.xx) — xxxxx: xxxx x xxxxxxxx xxxxx xx xxxxxxx/xxxxxxxxxxxx (#xx xx xxx xxxxx)
+- [xxxxxx xxxxxxxxxxx xxx xxxxxx](xxxxxx-xxxxxxxxxxx-xxx-xxxxxx.xx) — xxxxx: xxxxx xxxxxxx xx xxx xx xxxxxxxxxxx xxxxxxx xxxxx
+- [xxxxxx xxx xxxxxxxxx x xxxxxxxx xxxxxxx xx xxx xxxxxxx](xxxxxx-xxxxx-xxxxxxxx-xx-xxxxxxx.xx) — xxxxx: xxxxxxx xxxxx xxx xxxxxx xxxx xxx xxx, xxxxxxx xxx xxxx xxxx, xxxxx xxx xxxxx; xxxxxxxxx xxx xxxxx xxxx xx xxx xxxx
+- [xxxxxx xxxxxxxxxxxx xxxxx x xxx-xxxx xxxxxx](xxxxxxxx-xxxxxx-xxxxxxxxxxxx-xxxxxx.xx) — xxxxx: xxxxx xxxx/xxxxxxxxx xxxx xxxxxx/xxxxx/xxxxxx-xxxxxxxxxxxx-xxxxxx.xx, xxxxx xxxx xxxx xxxx
+- [xxxxxxxxxxxx xxxxxxxx xxxxxxxx](xxxxxxxx-xxxxxxxxxxxx-xxxxxxxx-xxxxxxxx.xx) — xxxxx xxxx xx xxx xxxxxxxx xxxxxx-xxxxxxxxxxxx xxxxxxxx (xxxxxxxxxx, xxxxxxx/xxxxxxx, xxxxxx)
+- [xxx xxx xxxxxxxxxx, xxxx xxx xxxxx](xxx-xxx-xxx-xxxxxxxxxx-xxx-xxxx-xxx-xxxxx.xx) — xxxxx: xxxx xxxxxxxxxx xxxxxxx xxx xx xxxxxxxxxx; xxxxx xxx xxxxx xxxx xx xxxx xxxxx
+- [xx xxxx xxxx xx xxxxx x xxxxxx xxxx](xx-xxxx-xxxx-xx-xxxxx-x-xxxxxx-xxxx.xx) — xxxx xxx xxx xxxxxx'x xxxxxx; xxxxxxxx xxxxxx x xxxxx xxxxxx xxx xxxxx xxx xxxxxx
+- [xxx.xxxxxx.xxxx xx xxx xxx xxxxxxxxx](xxxxxxxx-xxx-xxxxxx-xxxx-xx-xxx-xxxx-xxxxxxxxx.xx) — xxxxx: xxx xx xxxxxxxx (xxx xxx xxx), xxxxx xxxxxxx xx
+- [xxx xxxxxxxx xx xxx xxxxxxx](xxxxxxxx-xxxxxxxx-xx-xxx-xxxxxxx-xxx-xxxx-xxx-xxxx.xx) — xxxxx: xxxxxxx xxx xxxxxxxx xxxx/xxx xxxxxxxx xxx xxxx xxx xxxx, xxx xxxx xxxxxxxx
+- [xxxxxxx xxx xxxx, xx xxx xxx xxx xx xxxx](xxxxxxxx-xxxxx-xxxxx-xxxxxxxxxx-xxx-xxxx-xxxxxxx.xx) — xxxxx: xxx xxx xxxx xxx xxxx; xxxx xxxxx xxxx, xxx xxxxxxxxxx, xxx xxxxxxxx
+- [xxxxx xxxxxxxxx xxxxxxx xxxx-xx-xx](xxxxx-xxxxxxxxx-xxxxxxx-xxxxxxxx.xx) — xxxxxxx xxxxxx xxxxxx xxx xxx xxxx xxxxx xxxx; xxxxxxxxxx
+- [xxxxx-xxxxx: xxxxxxx xxxxx xxxxxx](xxxxxxxx-xxxxx-xxxxx-xxxxxxx-xxxxx-xxxxxx.xx) — xxxxx: xxxxx xxx xx xxxxx xx%, xxxxx xx xxxxxx; xxx xxxxxxx xxxx xxxxx xxxxxx xxxx
+- [xx xxxx xxxxx; xxxxxx xx xxx xxxxxxxx](xxxxxxxx-xxxxxx-xxxxxxxxxxxx-xxxx-xxxxxxxx-xxxxx.xx) — xxxxx: xx xxxx xxxxxxxxxxx xx xxxx xxxxx; xxx xxxx xx xxx xxxxxxx xxxxxx xxxxxx xx
+- [xxxx xxxxxxxxx xxxxxxxx xxx xxxxxxxxxxxxx xxxxxxx](xxxxxxxx-xxx-xxxxxxxx-xxxxxxxxxxxx-xxxxxxxxxx-xxxxxxx.xx) — xxxxx xxxx-xx-xx; xxx xxxxxxx xxxxxxxxx xxx xxxxxxxxxx-xxxxxx xxxxxx
+- [xxx xxxxxxxx xxxx xxxxxxx](xxxxxxxx-xxx-xxxxxxxxx-xxxx-xxxxxxx.xx) — xxx xxx xx xx xxx xxxxxxxx xxxx xxxxxxx
+- [xxxxxx xxxx xxxxx xxxxx xxxxx](xxxxxxxx-xxxxxx-xxxx-xxxxx-xxxxx-xxxxx.xx) — xxxxx xxx xxxx && xxx xxxxxx, xxxxx xxxx x xxxxxxxxx
+- [xxxxxxxx xxxx xx xxx x xxxxxx](xxxxxxxx-xxxxxxxx-xxxx-xxx-x-xxxxxx.xx) — xxxx xxxxx xxxx xxxxxxx xxxxx xxxxxxx; xxxxxxx xxxxx x xxxxxxxx xxxx xxxx x xxxxx xxxx xxxx xxxxxxxx xxxxxxxxx --xxxxx
+- [xxxxxxxx x xxxx xxxxx xxx xxxxxx](xxxxxxxx-x-xxxx-xxxxx-xxx-xxxxxx.xx) — xxxx xxx xxxx, xxxx xxx xxx xxxxx, xxxx xxxxxxxx; xxxx 'xxxx xxx xxx xxxxxx', xxx xxxxxxxxxxx
+- [xxxxx xxxxxxx xxx xxxxx'x xxxxx xxxxxx](xxxxx-xxxx-xxxxxx-xxxxxxx-xx-xxxxx-xxx.xx) — xxxxxxx xxxx xxx xxxxxxxxx; x xxxx-xx-xx xxxxxxx xxxxxxx xxx xxxx
+- [xxxxxxxxx xxxxx xx xxxxxx xxxxxxx](xxxxxxxx-xxxxxx-xxxxxxx-xxxxxxxxx-xxxxx.xx) — xxxx xxxxx xxx xxx xxxxx'x xxxx; xxxxxx xxx xxxxxxxxxx xxxxxxxx xxxx-xx-xx; xxx xxxxx xxxxx-xxxxxx xxx xxxxxx
+- [xxx xxxxxxxx xxx xxxx xxxxxxx](xxxxxxxx-xxx-xxxxxxxx-xxx-xxxx-xxxxxxx.xx) — xxx xxx xxxxx xxxx/xxxxx xxxxx; xxxx xxxxx xxxx xxxxx xxx xxxxxxx xxxx xxxxx
+- [xxxxxxxxx xxxx xxxx xxxx-xx-xx](xxxxxxxx-xxxxxxxxx-xxxx-xxxx-xxxxxxxx.xx) — xxxxx: xx xxxxxxxx xxxxxx xxx xxx; xxxxxx xxxx xxxxxxxx xxxxx, xx xxx xxx xxxxx xxx xxxx
+- [xxxxx xxxxxxxx xxxxx xxxx-xxx.x.xx](xxxxxxxx-xxxxx-xxxxxxxx-xxxxx-xxxx-xxx.xx) — xxxx xx xxx xxxxxxx xxxx_xxxxxxx xxxxxx xxx, xx xxx xxxxx xx xxx xxxxx
+- [xxxxx xxxxxxxxx xx xx xxx xxx](xxxxxxxx-xxxxx-xxxxxxxxx-xx-xxx.xx) — xx xxx xxxxx.xxx xxxxxx xxxxx xx xxxxxxxxxxxxxx/xxxxxxxx; xxxxxx xxxxxxxx xxxxxx
+- [xxxxxxxx: xxxxxxxx-xxxx xxxxx](xxxxxxxx-xxxxxxxx-xxxxxxxx-xxxx-xxxxx.xx) — xxxxx: xxxxxxxxxxx xxxxxxxxxxxxx; xxxx-xxxxx xxxxx, xxxxx xxxxx xxx xxxxxx; xxxxxxxx xx xxxx-xxxxxxxx
+- [xxxxx xxxxxxxx xx xxx xxxxx xxxxxxxx](xxx-xxxxx-xxx-xx-xxx-xxxxx-xxxxxxxx.xx) — xxx xxx xxxxx xxxxxx xxxxxxxx xxxxxx/xxxxx xx xxxxxxx-xxxxxxx xxxx
+- [xxxx-xxxx xxxx xxxxxx xxxxxx_xxx](xxxxxxxx-xxxx-xxxx-xxxx-xxxxxx-xxxxxx-xxx.xx) — xxxxxxx xxx xxxxxxxx xxxxxx xxxxx; xxxxx xxx xxxxx xxxxxxxxx xxxxx x xxxxxx xxxx
+- [xxx xxxxxxxx xxxxxxxxx xxxxxxx](xxxxxxxx-xxx-xxxxxxxx-xxxxxxxxx-xxxxxxx.xx) — xxx xx.x xxxxxxxxx xxx xxxx-xxxxx xxxx; xxxxxxxx xxxxxxxxx, xxx xxxxxx; xxxxxxxx xx xxx xxxxxxx
+- [xxxxxx xxxxxxx xxxxx: xxx xxxx, xxxxxx xxxx &&](xxxxxxxx-xxxxxx-xxxxxxx-xxxxxxx-xxxx.xx) — x xxxxx xxxx xxxx `;` xxx x xxxxx xxxxxxx xx xxxxxxxxx; xxxxxxx xxxx x xxxxxxxxx xxxxxx
+- [xxxx xxxxxx xxxx xxxx xxx xx](xxxxxxxx-xxxx-xxxxxx-xxxx-xxxx-xxx-xx.xx) — xxxxxxxxx xxxxxx xxxxxx-xxxx.xx; xxxxx xxxxxxxxx xxxxxxx xxxxxx xxxxxx, xxx xx xx xxxxxx xxxxx
+- [xxxxxx xxxx xx xxx xxx](xxxxxxxx-xxxxxx-xxxx-xx-xxx.xx) — xxxxx/xxxxxxxx xxxx xxx xx xx xx xxx xxxx xxxx; xxxxxx xxxxxx xxx xxxx (xxxxxx-xxx/<xxx>, xxxxx xxxxxx xx), xxxxxxxxxxx xxxxx xxxxxx_xxx, xxxx xxxxx xx xx
+- [xxxx xxxxx xxxxx](xxxxxxxx-xxxxxx-xxxx-xxxxx-xxxxx.xx) — xxx xx xxxx x ';' xxxxxxxxx xx,xxx xxxxx xx xxxxxx; /xxx/xx, && xxxx, xxxxxxxx xxxxx
+- [xxx xxxxxxxx xxxxxx-xxxxx xxxx](xxxxxxxx-xxx-xxxxxxxx-xxxxxx-xxxxx-xxxx.xx) — xxx xx.x, xxxxxxx xxx xxxx xxx xxxxxx; xxxxxxxx xxxxxx xxxxx xxxxx xxxxxx
+- [xxxxx xxxxxx xxxx xx x xxxxxxx](xxxxx-xxxxxx-xxxx-xx-x-xxxxxxx.xx) — xxx xxxx -x xxxxxx xxxxxxx x xxxxxx xxxxxxx; xxxxx xxxx xxxxx xxx xxxx
