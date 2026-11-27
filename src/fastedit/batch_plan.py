@@ -108,6 +108,10 @@ def _apply(text: str, operation: dict[str, Any]) -> tuple[str, str | None]:
 
 def create_plan(job: JobSpec, job_dir: str | Path, max_file_size: int = DEFAULT_MAX_FILE_SIZE,
                 preview_bytes: int = 4096, boundary_generator=None) -> Path:
+    if len(job.operations) > 1 and any(op["kind"] == "rename_symbol" for op in job.operations):
+        raise ValueError("rename_symbol cannot be combined with other operations")
+    if len(job.operations) > 1 and any(op["kind"] in ("append", "prepend") for op in job.operations):
+        raise ValueError("Boundary operations require a separate reviewed job; mixed operations are not supported")
     with ExitStack() as cleanup_stack:
         return _create_plan_impl(job, job_dir, max_file_size, preview_bytes, boundary_generator,
                                  cleanup_stack=cleanup_stack)

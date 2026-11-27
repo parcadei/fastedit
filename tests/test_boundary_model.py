@@ -80,6 +80,23 @@ def test_acquires_before_engine_and_returns_shape(monkeypatch, tmp_path):
     assert result["merged_code"] == "updated"
 
 
+def test_device_memory_info_prefers_modern_api_and_falls_back(monkeypatch):
+    calls = []
+    modern = SimpleNamespace(
+        device_info=lambda: calls.append("modern") or {"recommendedMaxWorkingSetSize": 8 * 1024**3},
+        metal=SimpleNamespace(device_info=lambda: calls.append("legacy") or {"recommendedMaxWorkingSetSize": 2 * 1024**3}),
+    )
+    assert boundary_model._mlx_memory_cap(modern) == 4 * 1024**3
+    assert calls == ["modern"]
+
+    calls.clear()
+    legacy = SimpleNamespace(
+        metal=SimpleNamespace(device_info=lambda: calls.append("legacy") or {"recommendedMaxWorkingSetSize": 2 * 1024**3}),
+    )
+    assert boundary_model._mlx_memory_cap(legacy) == 1024**3
+    assert calls == ["legacy"]
+
+
 def test_rejects_prompt_overflow_before_generation(monkeypatch, tmp_path):
     events = []
     model, cache = setup(monkeypatch, tmp_path, events)

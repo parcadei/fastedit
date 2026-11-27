@@ -205,3 +205,28 @@ def test_create_plan_refuses_existing_directory_without_modifying_it(tmp_path):
 
     assert plan.read_bytes() == plan_before
     assert metadata.read_bytes() == metadata_before
+
+
+def test_mixed_literal_replace_and_append_rejected_without_writes(tmp_path):
+    root = tmp_path / "source"
+    root.mkdir()
+    source = root / "a.txt"
+    original = b"old source\n"
+    source.write_bytes(original)
+    job = load_manifest({
+        "version": 1,
+        "root": str(root),
+        "include": ["*.txt"],
+        "exclude": [],
+        "operations": [
+            {"kind": "literal_replace", "old": "old", "new": "new", "expected_count": 1},
+            {"kind": "append", "content": "tail"},
+        ],
+    })
+    job_dir = tmp_path / "job"
+
+    with pytest.raises(ValueError, match="Boundary operations require a separate reviewed job"):
+        create_plan(job, job_dir)
+
+    assert not job_dir.exists()
+    assert source.read_bytes() == original

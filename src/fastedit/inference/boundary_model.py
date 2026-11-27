@@ -96,8 +96,10 @@ def _load_mlx_memory_api() -> Any:
 def _mlx_memory_cap(mx: Any, requested: Any = None) -> int:
     """Choose a conservative cap, never exceeding an explicit request or device recommendation."""
     recommended = None
-    metal = getattr(mx, "metal", None)
-    device_info = getattr(metal, "device_info", None)
+    device_info = getattr(mx, "device_info", None)
+    if not callable(device_info):
+        metal = getattr(mx, "metal", None)
+        device_info = getattr(metal, "device_info", None)
     if callable(device_info):
         try:
             info = device_info()
