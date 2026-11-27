@@ -50,7 +50,7 @@ import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from ..split_join import split_lines, split_lines_keepends
+from ..split_join import normalize_line_endings, split_lines, split_lines_keepends
 from .ast_utils import (
     _qualified_symbol_names,
     _resolve_symbol,
@@ -176,6 +176,9 @@ class MoveToFilePlan:
     applied: bool = False
     # Free-form human message suitable for CLI/MCP output.
     message: str = ""
+    # Issue 39: advisories that do not stop the move (an emptied source
+    # file). The CLI prints them to stderr; MCP appends them to the message.
+    warnings: list[str] = field(default_factory=list)
 
 
 # ---------------------------------------------------------------------------
@@ -321,6 +324,16 @@ def _filter_refs_to_imports(
 # for lines mentioning the source file's basename, within an import-
 # shaped line.
 _FILE_NAMED_IMPORT_FAMILIES = frozenset({"ruby", "go", "lua", "c", "cpp"})
+
+# Issue 39: families whose import line names the moved SYMBOL itself, so the
+# import of it in the destination is dropped or narrowed once the symbol is
+# defined there. Swift and Elixir lines name modules (an alias may still be
+# needed), so their destination imports go to manual review; the
+# _FILE_NAMED_IMPORT_FAMILIES never reach that planner, because their line
+# names the source file, which the destination may still need.
+_DROPPABLE_DESTINATION_IMPORT_FAMILIES = frozenset(
+    {"python", "ts", "rust", "java", "kotlin", "scala", "csharp", "php"},
+)
 
 
 def _scan_file_named_imports(
@@ -1688,6 +1701,84 @@ def _rewrite_line_for_family(
     return None, False, f"no rewriter for {family}"
 
 
+def _plan_destination_imports(
+    family: str,
+    symbol: str,
+    to_path: Path,
+    dest_refs: list[dict],
+    specifier: str,
+) -> tuple[dict[int, str], list[ImportRewrite]]:
+    """Plan the edits to the imports of the moved symbol in the destination (issue 39).
+
+    Once the symbol is defined in the destination, an import of it there is a
+    duplicate binding (TypeScript reports an import conflict). The family
+    rewriter decides the shape. An unsplit rewrite means the line imported
+    only the moved symbol, so the line is dropped. A split rewrite is the
+    residual import followed by ONE line for the moved symbol, the order every
+    rewriter returns, so the residual is kept; a residual equal to the
+    original line (a Rust glob import) changes nothing. An aliased import of
+    the moved symbol, a family outside _DROPPABLE_DESTINATION_IMPORT_FAMILIES
+    and a line the rewriter cannot handle stay unchanged for manual review.
+
+    Returns ``(overrides, rewrites)``: *overrides* maps a 0-based destination
+    line index to its new text, where "" drops the line.
+    """
+    content_lines = split_lines_keepends(
+        to_path.read_bytes().decode("utf-8", errors="replace")
+    )
+    overrides: dict[int, str] = {}
+    rewrites: list[ImportRewrite] = []
+    for ln in sorted({ref.get("line", 0) for ref in dest_refs}):
+        if ln < 1 or ln > len(content_lines):
+            continue
+        old_line = content_lines[ln - 1]
+        if family in _DROPPABLE_DESTINATION_IMPORT_FAMILIES:
+            new_text, split, reason = _rewrite_line_for_family(
+                family, old_line, symbol, specifier,
+            )
+        else:
+            new_text, split, reason = None, False, f"{family} imports name modules"
+        # An aliased import (any spacing before "as") stays: dropping it would
+        # orphan the alias. The word boundary keeps a longer name that ends in
+        # the symbol from matching.
+        if new_text is not None and re.search(
+            rf"\b{re.escape(symbol)}\s+as\s", split_lines_keepends(new_text)[-1],
+        ):
+            new_text, reason = None, "aliased import of the moved symbol"
+        if new_text is None:
+            rewrites.append(
+                ImportRewrite(
+                    file=str(to_path),
+                    line=ln,
+                    old_import=old_line.rstrip("\r\n"),
+                    new_import="",
+                    manual_review=True,
+                    reason=reason,
+                )
+            )
+            continue
+        residual = "".join(split_lines_keepends(new_text)[:-1]) if split else ""
+        if residual:
+            # The rewriters end every line they build with LF; the kept residual
+            # takes the terminator of the line it replaces, so a CRLF destination
+            # gains no mixed-ending line (and a CRLF Rust glob line compares equal).
+            ending = old_line[len(old_line.rstrip("\r\n")):]
+            residual = normalize_line_endings(residual.rstrip("\r\n"), ending or "\n") + ending
+        if residual == old_line:
+            continue
+        overrides[ln - 1] = residual
+        rewrites.append(
+            ImportRewrite(
+                file=str(to_path),
+                line=ln,
+                old_import=old_line.rstrip("\r\n"),
+                new_import=residual.rstrip("\r\n"),
+                split=split,
+            )
+        )
+    return overrides, rewrites
+
+
 # ---------------------------------------------------------------------------
 # Source-span extraction + destination insertion.
 # ---------------------------------------------------------------------------
@@ -1741,19 +1832,30 @@ def _extract_span(
 
 
 def _insert_into_destination(
-    to_path: Path, extracted: list[str], after: str | None,
+    to_path: Path,
+    extracted: list[str],
+    after: str | None,
+    overrides: dict[int, str] | None = None,
 ) -> tuple[str, int]:
     """Return the new content of to_path and the insertion line.
 
     When after is None we append to end-of-file. When it's a name we
     locate the matching AST node and insert just after its last line.
     Raises ValueError when after is given but not found.
+
+    *overrides* (issue 39) maps a 0-based destination line index to its new
+    text, where "" drops the line: the imports of the moved symbol in the
+    destination, planned by _plan_destination_imports.
     """
     from ..split_join import detect_line_ending, normalize_line_endings
 
     dst_text = to_path.read_bytes().decode("utf-8", errors="replace")
     dst_lines = split_lines_keepends(dst_text)
     total = len(dst_lines)
+    # Issue 39: overrides replace lines in place, so the list keeps its length
+    # while the anchor is resolved below from the file on disk.
+    for idx, text in (overrides or {}).items():
+        dst_lines[idx] = text
 
     # The moved block carries its SOURCE file's line endings; normalize it
     # to the DESTINATION's prevailing convention so the insertion point
@@ -1763,7 +1865,7 @@ def _insert_into_destination(
     extracted = split_lines_keepends(normalize_line_endings("".join(extracted), line_ending))
 
     if after is None:
-        prefix = dst_lines
+        prefix = [line for line in dst_lines if line]  # Issue 39: drop "" lines
         if prefix and not prefix[-1].endswith(("\n", "\r")):
             prefix = list(prefix)
             prefix[-1] = prefix[-1] + line_ending
@@ -1789,8 +1891,10 @@ def _insert_into_destination(
         )
 
     insert_at = anchor.line_end  # 0-indexed exclusive == 1-indexed end
-    prefix = list(dst_lines[:insert_at])
-    suffix = list(dst_lines[insert_at:])
+    # Issue 39: lines an override dropped ("") leave here; split_lines_keepends
+    # never yields an empty line, so "" can only be a dropped one.
+    prefix = [line for line in dst_lines[:insert_at] if line]
+    suffix = [line for line in dst_lines[insert_at:] if line]
 
     # Separator blank line before the extracted symbol if the anchor
     # didn't end with one.
@@ -1881,11 +1985,6 @@ def move_to_file(
     # --- Extract span from source (in-memory) ----------------------------
     remaining_src_lines, span, extracted = _extract_span(str(from_path), symbol)
 
-    # --- Compute destination content (in-memory) -------------------------
-    new_to_content, insertion_line = _insert_into_destination(
-        to_path, extracted, after,
-    )
-
     # --- Plan import rewrites -------------------------------------------
     # Query tldr for every reference (not just imports — on non-native
     # langs tldr emits kind="other" for imports too), then filter to
@@ -1914,6 +2013,7 @@ def move_to_file(
     # Group refs by file so we apply once per file (multi-name import
     # rewrites generate multiple output lines from a single input line).
     refs_by_file: dict[str, list[dict]] = {}
+    dest_refs: list[dict] = []
     for ref in import_refs:
         f = ref.get("file")
         if not f:
@@ -1924,17 +2024,45 @@ def move_to_file(
                 continue
         except OSError:
             continue
-        # Drop refs in the destination file — tldr may have seen the
-        # old import there too; after the move they'd be self-imports
-        # which langs don't want.
+        # Issue 39: refs in the destination are planned below, not dropped.
+        # Dropping them left the destination importing a name it now defines
+        # (a duplicate binding, exit 0). File-named families keep the drop:
+        # their line names the source FILE, which the destination may still
+        # need for other symbols, and does not name the moved one.
         try:
             if Path(f).resolve() == to_path.resolve():
+                if family not in _FILE_NAMED_IMPORT_FAMILIES:
+                    dest_refs.append(ref)
                 continue
         except OSError:
             pass
         refs_by_file.setdefault(f, []).append(ref)
 
-    rewrites: list[ImportRewrite] = []
+    # --- Compute destination content (in-memory) -------------------------
+    # Imports of the moved symbol in the destination are edited in the same
+    # pass as the insertion, so the destination is still written once.
+    dest_overrides: dict[int, str] = {}
+    dest_rewrites: list[ImportRewrite] = []
+    if dest_refs:
+        dest_overrides, dest_rewrites = _plan_destination_imports(
+            family=family,
+            symbol=symbol,
+            to_path=to_path,
+            dest_refs=dest_refs,
+            specifier=_compute_import_specifier(
+                family=family,
+                symbol=symbol,
+                from_file=from_path,
+                to_file=to_path,
+                caller_file=to_path,
+                project_root=root,
+            ),
+        )
+    new_to_content, insertion_line = _insert_into_destination(
+        to_path, extracted, after, dest_overrides,
+    )
+
+    rewrites: list[ImportRewrite] = list(dest_rewrites)
     skipped: list[dict] = []
     # Staged writes for consumer files so a dry-run is a no-op.
     staged_writes: dict[Path, str] = {}
@@ -2032,6 +2160,12 @@ def move_to_file(
         skipped_importers=skipped,
         applied=False,
     )
+    # Issue 39: a source left with nothing but whitespace is almost always
+    # dead now; say so instead of leaving an empty file behind silently.
+    if not "".join(remaining_src_lines).strip():
+        plan.warnings.append(
+            f"{from_path} is left empty by this move; delete it if nothing else needs it."
+        )
 
     if dry_run:
         plan.message = _format_plan_message(plan, preview=True)
@@ -2057,6 +2191,16 @@ def move_to_file(
     return plan
 
 
+def _rewrite_after_text(rewrite: dict) -> str:
+    """The ``+`` side of one import rewrite in the plan message."""
+    if rewrite["manual_review"]:
+        return "<no change — review needed>"
+    if rewrite["new_import"]:
+        return rewrite["new_import"]
+    # Issue 39: an import of the moved symbol in the destination, dropped.
+    return "<line removed: the symbol is defined in this file now>"
+
+
 def _format_plan_message(plan: MoveToFilePlan, preview: bool) -> str:
     """Render a human-friendly summary. Shared between dry-run + applied."""
     header = "Plan (dry-run):" if preview else "Moved:"
@@ -2075,7 +2219,7 @@ def _format_plan_message(plan: MoveToFilePlan, preview: bool) -> str:
             lines.append(
                 f"    {r['file']}:{r['line']}{tag}\n"
                 f"      - {r['old_import']}\n"
-                f"      + {r['new_import'] or '<no change — review needed>'}"
+                f"      + {_rewrite_after_text(r)}"
             )
         if len(plan.import_rewrites) > 10:
             lines.append(f"    ... and {len(plan.import_rewrites) - 10} more")

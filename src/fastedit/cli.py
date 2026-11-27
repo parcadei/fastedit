@@ -2929,6 +2929,9 @@ def _cmd_move_to_file_locked(args):
         sys.exit(1)
 
     print(plan.message)
+    # Issue 39: advisories such as an emptied source file go to stderr.
+    for warning in plan.warnings:
+        print(f"Warning: {warning}", file=sys.stderr)
 
 
 

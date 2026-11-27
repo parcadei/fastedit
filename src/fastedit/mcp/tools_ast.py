@@ -566,4 +566,5 @@ async def fast_move_to_file(
         except ValueError as e:
             return f"Error: {e}"
 
-    return plan.message
+    # Issue 39: advisories such as an emptied source file follow the plan.
+    return plan.message + "".join(f"\nWarning: {w}" for w in plan.warnings)
