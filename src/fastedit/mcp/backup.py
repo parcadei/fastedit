@@ -173,7 +173,12 @@ class BackupStore:
     Backups store RAW BYTES (B22): there is no decode or encode anywhere in
     the store, so any file's backup -- latin-1, BOM'd, whatever -- round-trips
     byte-exact. On startup, backups older than 24h are pruned; on every
-    write, only the newest ``_MAX_BACKUPS_PER_FILE`` per file are kept.
+    write, only the newest ``_MAX_BACKUPS_PER_FILE`` per file are kept, and
+    the number of steps that cap dropped is counted in ``<sha256-16>.pruned``
+    (issue 33), so undo can say the history ran out at the cap. The record is
+    advisory and must never block an edit or an undo: a record that cannot be
+    read, parsed or written is logged and counted as 0, and the next time the
+    cap drops a backup the record is written again.
     """
 
     _MAX_AGE_SECS = 86400  # 24 hours
@@ -225,6 +230,40 @@ class BackupStore:
 
     def _meta_path(self, file_path: str) -> Path:
         return self._dir / f"{self._hash(file_path)}.meta"
+
+    def _pruned_path(self, file_path: str) -> Path:
+        # Issue 33: the count of undo steps the per-file cap dropped.
+        return self._dir / f"{self._hash(file_path)}.pruned"
+
+    def pruned_steps(self, file_path: str) -> int:
+        """Undo steps of *file_path* that the per-file cap pruned (issue 33).
+
+        0 when none were, or when the record aged out with the 24 h prune.
+        Undo reads it to tell "history exhausted at the cap" from "never
+        edited", which an empty backup list alone cannot. The record describes
+        the undo history, not the file, so a later edit does not reset it.
+        """
+        record = self._pruned_path(file_path)
+        try:
+            text = record.read_text(encoding="ascii", errors="replace")
+        except FileNotFoundError:
+            return 0
+        except OSError as e:
+            logger.warning("ignoring an unreadable undo-history record %s (%s)", record, e)
+            return 0
+        # Issue 33: the record only feeds an undo message, so it is advisory: no
+        # failure to read or write it may block an edit (_prune_per_file reads it
+        # on every save past the cap) or an undo (both undo paths read it). A
+        # damaged one is logged and read as 0, and the next time the cap drops a
+        # backup the record is written again with a valid count.
+        try:
+            count = int(text)
+            if count < 0:
+                raise ValueError(count)
+        except ValueError:
+            logger.warning("ignoring a damaged undo-history record %s (%r)", record, text)
+            return 0
+        return count
 
     def save_file(self, file_path: str, source_path: str | Path) -> Path:
         """Stream a source file into a durable backup; return its reference."""
@@ -357,19 +396,39 @@ class BackupStore:
         newest.unlink()
         if len(paths) == 1:
             # Last backup consumed: the file has no undo history left, so
-            # its meta goes too (matching __contains__ going False).
+            # its meta goes too (matching __contains__ going False). The
+            # pruned-steps record stays: it is how undo tells an exhausted
+            # history from a file never edited (issue 33).
             self._meta_path(file_path).unlink(missing_ok=True)
         return data
 
     def _prune_per_file(self, file_path: str) -> None:
-        """Keep only the newest _MAX_BACKUPS_PER_FILE backups (B38)."""
+        """Keep only the newest _MAX_BACKUPS_PER_FILE backups (B38).
+
+        Issue 33: every backup dropped here is an undo step lost for good, so
+        the count is added to ``<hash>.pruned``. Without that trace an undo
+        past the cap said "no undo history" -- the message for a file never
+        edited -- while the file still held the earlier edits.
+        """
+        dropped = 0
         for stale in self._key_paths(file_path)[_MAX_BACKUPS_PER_FILE:]:
             with contextlib.suppress(OSError):
                 stale.unlink()
+                dropped += 1
+        if dropped:
+            # The record is advisory (see pruned_steps): a failed write is
+            # logged, and the save that triggered this prune still succeeds.
+            try:
+                _atomic_write(
+                    self._pruned_path(file_path),
+                    str(self.pruned_steps(file_path) + dropped).encode("ascii"),
+                )
+            except OSError as e:
+                logger.warning("could not record pruned undo steps for %s (%s)", file_path, e)
 
     def _prune_old(self) -> None:
-        """Delete backups older than _MAX_AGE_SECS, and each affected
-        file's meta once its last backup is gone."""
+        """Delete backups and pruned-steps records older than _MAX_AGE_SECS,
+        and each affected file's meta once its last backup is gone."""
         now = time.time()
         pruned = 0
         stale_hashes: set[str] = set()
@@ -388,8 +447,43 @@ class BackupStore:
         for h in stale_hashes:
             if not any(self._dir.glob(f"{h}-*.bak")):
                 (self._dir / f"{h}.meta").unlink(missing_ok=True)
+        # Issue 33: a pruned-steps record ages out like the backups it counts.
+        for record in self._dir.glob("*.pruned"):
+            try:
+                if now - record.stat().st_mtime > self._MAX_AGE_SECS:
+                    record.unlink()
+            except FileNotFoundError:
+                continue
+            except OSError as e:
+                # Advisory record (see pruned_steps): opening the store must not fail.
+                logger.warning("could not remove a stale undo-history record %s (%s)", record, e)
         if pruned:
             logger.info("Pruned %d stale backup(s) older than 24h", pruned)
+
+
+def undo_history_exhausted_message(file_path: str, pruned: int) -> str:
+    """The error an undo prints when *file_path* has no backup left (issue 33).
+
+    It names the per-file cap when steps were pruned, so a caller undoing in
+    a loop learns the file was NOT restored to its original. A file that was
+    never edited, or whose record aged out, keeps the plain message.
+    """
+    if pruned:
+        return (
+            f"Error: undo history for {file_path} is exhausted. fastedit keeps "
+            f"only the last {_MAX_BACKUPS_PER_FILE} edits per file; {pruned} "
+            f"earlier edit(s) were pruned and can no longer be reverted."
+        )
+    return f"Error: no undo history for {file_path}. Nothing to revert."
+
+
+def last_undo_step_warning(file_path: str, pruned: int) -> str:
+    """The note after an undo that consumed the last surviving backup (issue 33)."""
+    return (
+        f"Warning: that was the last available undo step for {file_path}; "
+        f"{pruned} earlier edit(s) were pruned by the "
+        f"{_MAX_BACKUPS_PER_FILE}-step limit and cannot be reverted."
+    )
 
 
 def _refuse_if_changed_on_disk(
@@ -426,6 +520,7 @@ def _fsync_directory(directory: Path) -> None:
     OSError is swallowed -- the content is already fsync'd; this only
     hardens the rename."""
     try:
+        # ubs:ignore -- raw directory fd for fsync, closed in the finally below; no text encoding applies
         dfd = os.open(directory, os.O_RDONLY)
     except OSError:
         return
@@ -567,6 +662,7 @@ def _atomic_write(
         try:
             target_mode = stat.S_IMODE(os.stat(path).st_mode)
         except OSError:
+            # ubs:ignore -- reads the process umask (0, restored on the next line); pre-existing, the 0 window is microseconds
             mask = os.umask(0)
             os.umask(mask)
             target_mode = 0o666 & ~mask

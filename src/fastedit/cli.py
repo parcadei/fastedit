@@ -3397,13 +3397,19 @@ def _cmd_undo_locked(args):
     import difflib
 
     from .io_utils import UnsupportedEncodingError, read_source
-    from .mcp.backup import BackupStore, _atomic_write
+    from .mcp.backup import (
+        BackupStore,
+        _atomic_write,
+        last_undo_step_warning,
+        undo_history_exhausted_message,
+    )
 
     backups = BackupStore()
     path = Path(args.file)
 
     if args.file not in backups:
-        print(f"Error: no undo history for {args.file}. Nothing to revert.", file=sys.stderr)
+        # Issue 33: name the per-file cap when it pruned this file's history.
+        print(undo_history_exhausted_message(args.file, backups.pruned_steps(args.file)), file=sys.stderr)
         sys.exit(1)
 
     # The current file is read for the DISPLAY diff only -- the restore
@@ -3419,6 +3425,9 @@ def _cmd_undo_locked(args):
     else:
         current, display_encoding = "", "utf-8"
 
+    # Issue 33: the pruned count for the last-step warning below. pruned_steps
+    # never raises: an unreadable or damaged record is logged and reads as 0.
+    pruned = backups.pruned_steps(args.file)
     # B22/B38: backups are raw bytes; pop returns (and removes) the NEWEST
     # one, so repeated undos walk back one step at a time.
     backup_bytes = backups.pop(args.file)
@@ -3440,6 +3449,10 @@ def _cmd_undo_locked(args):
     )
     print(f"Reverted {args.file} to previous state.")
     print("".join(diff), end="")
+    # Issue 33: this undo consumed the last surviving backup while the per-file
+    # cap had pruned earlier steps -- the revert stops here, so say so.
+    if pruned and args.file not in backups:
+        print(last_undo_step_warning(args.file, pruned), file=sys.stderr)
 
 
 def cmd_pull(args):

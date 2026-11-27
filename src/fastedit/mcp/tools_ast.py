@@ -13,6 +13,7 @@ from ..inference.chunked_merge import delete_symbol, move_symbol
 from ..inference.rename import do_rename_ast
 from ..io_utils import UnsupportedEncodingError, read_source
 from ..split_join import split_lines_keepends
+from .backup import last_undo_step_warning, undo_history_exhausted_message
 from .server import ConcurrentModificationError, _atomic_write, mcp
 
 _CONCURRENT_REFUSAL = (
@@ -434,7 +435,8 @@ async def fast_undo(file_path: str) -> str:
     file_locks: dict = lc["file_locks"]
 
     if file_path not in backups:
-        return f"Error: no undo history for {file_path}. Nothing to revert."
+        # Issue 33: name the per-file cap when it pruned this file's history.
+        return undo_history_exhausted_message(file_path, backups.pruned_steps(file_path))
 
     path = Path(file_path)
 
@@ -443,10 +445,20 @@ async def fast_undo(file_path: str) -> str:
     async with file_locks[file_path], edit_lock_or_refusal(path) as _lock_refusal:
         if _lock_refusal:
             return f"Error: {_lock_refusal}"
+        # Issue 33: the pruned count for the last-step warning below. pruned_steps
+        # never raises: an unreadable or damaged record is logged and reads as 0.
+        pruned = backups.pruned_steps(file_path)
         # B22/B38: backups are raw bytes; pop returns (and removes) the
         # NEWEST one. The restore below writes them back byte-for-byte
         # (bytes content skips _atomic_write's str/BOM path).
         backup_bytes = backups.pop(file_path)
+        # This pop consumed the last surviving backup while the per-file cap had
+        # pruned earlier steps, so the revert stops here -- say so instead of
+        # letting the caller assume the original is back.
+        note = (
+            "\n" + last_undo_step_warning(file_path, pruned)
+            if pruned and file_path not in backups else ""
+        )
         # Display-only decode (never written): utf-8 with replacement
         # characters, so a non-UTF-8 file's diff degrades gracefully.
         backup_content = backup_bytes.decode("utf-8", errors="replace")
@@ -469,7 +481,7 @@ async def fast_undo(file_path: str) -> str:
             return (
                 f"Reverted {file_path} to previous state. "
                 f"(diff omitted: the file exceeds "
-                f"{_UNDO_DIFF_LINE_BUDGET} lines)"
+                f"{_UNDO_DIFF_LINE_BUDGET} lines){note}"
             )
 
         diff = difflib.unified_diff(
@@ -480,7 +492,7 @@ async def fast_undo(file_path: str) -> str:
         )
         diff_text = "".join(diff)
 
-        return f"Reverted {file_path} to previous state.\n\n{diff_text}"
+        return f"Reverted {file_path} to previous state.{note}\n\n{diff_text}"
 
 
 @mcp.tool(
