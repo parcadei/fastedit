@@ -96,8 +96,8 @@ fastedit edit src/app.py --replace handle_request --snippet '
 | `edit <file>` | One edit: `--after` / `--replace SYMBOL` (auto-reindented to the target's level; `--indent N` overrides) + `--snippet`; hermetic 0-token primitives: `--insert-after`/`--insert-before LITERAL`, `--replace-literal LITERAL` (repeated lines: `#N` suffix or `--occurrence N`), `--lines FROM:TO --delete` (pure deletion) and `--lines FROM:TO --snippet '...'` (line-range replace) |
 | `batch-edit <file>` | Ordered edits to ONE file: `--edits` JSON list (`-` for stdin); batch files capped at 8 MiB |
 | `multi-edit` | Edits across files, all-or-nothing: `--file-edits` JSON list |
-| `append <file>` | Add content at the end; model-supervised boundary edit (plain text streams; structured files capped at 8 MiB) |
-| `prepend <file>` | Add content at the start; model-supervised boundary edit (plain text streams; structured files capped at 8 MiB) |
+| `append <file>` | Add content at the end; hermetic boundary edit, no model, 0 tokens (plain text streams; structured files capped at 8 MiB) |
+| `prepend <file>` | Add content at the start; hermetic boundary edit, no model, 0 tokens (plain text streams; structured files capped at 8 MiB) |
 | `job plan <json>` | Create a deterministic batch job; inspect before apply/resume |
 | `delete <file> <sym>` | Remove a symbol by AST; refuses while cross-file callers exist (`--force` skips the check) |
 | `move <file> <sym>` | Reorder within a file: `--after TARGET` |

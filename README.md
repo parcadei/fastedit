@@ -8,7 +8,7 @@ fastedit append config.json --content @addition.json --as-last-member
 fastedit prepend module.py --content - --after-prologue < imports.txt
 ```
 
-Boundary edits require an existing local model: pass `--model-path PATH` (and optionally `--cache-dir PATH`); the CLI does not download one automatically. Plain-text append streams large inputs (tested at 100 MiB); structured edits above the 8 MiB boundary limit are refused.
+Boundary edits need no model: the planned bytes are spliced and validated deterministically (0 tokens). Plain-text append streams large inputs (tested at 100 MiB); structured edits above the 8 MiB boundary limit are refused.
 
 For deterministic repository-wide work, create a review-only plan from a version-1 manifest, then apply or manage its job directory:
 

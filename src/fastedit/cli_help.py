@@ -179,28 +179,29 @@ COMMANDS: tuple[Command, ...] = (
     ),
     Command(
         "append",
-        "Append content to a file using a model-guided, validated boundary edit.",
+        "Append at the end of a file: validated hermetic boundary edit, no model.",
         (
             Example(
                 ("append", "notes.txt", "--content", "Added line"),
                 (
-                    "Uses the local merge model to place content at the file boundary;",
+                    "Places the content deterministically at the end of the file (no model, 0 tokens);",
+                    "adds the separator newline, strips trailing whitespace of added lines, keeps the EOL convention.",
                     "Plain-text boundaries stream; structured boundaries and batch files are capped at 8 MiB.",
-                    "--timeout, --cache-dir, --model-path and --max-attempts tune execution.",
+                    "--as-last-member inserts before a JSON closer or a Python __main__ guard.",
                 ),
             ),
         ),
     ),
     Command(
         "prepend",
-        "Prepend content to a file using a model-guided, validated boundary edit.",
+        "Prepend at the start of a file: validated hermetic boundary edit, no model.",
         (
             Example(
                 ("prepend", "notes.txt", "--content", "Added line"),
                 (
-                    "Uses the local merge model to place content at the file boundary;",
+                    "Places the content deterministically at the start of the file (no model, 0 tokens);",
                     "Plain-text boundaries stream; structured boundaries and batch files are capped at 8 MiB.",
-                    "--timeout, --cache-dir, --model-path and --max-attempts tune execution.",
+                    "--after-prologue inserts after a shebang, coding line or frontmatter.",
                 ),
             ),
         ),
