@@ -1,10 +1,10 @@
 ---
 trdd-id: IAPOF2GZ
 title: Issue 36 lines mode counts U+2028 and U+2029 as line breaks
-column: todo
+column: human_review
 status: tasked
 created: 2026-11-27T08:12:11+0100
-updated: 2026-11-27T08:12:11+0100
+updated: 2026-11-27T12:55:39+0100
 current-owner: main-agent@fastedit
 created-by: main-agent@fastedit
 task-type: bugfix
@@ -15,6 +15,7 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@fastedit
 approval-datetime: 2026-11-27T08:12:11+0100
+implementation-commits: [5001b2e, 84fe46e]
 ---
 
 # Issue 36 lines mode counts U+2028 and U+2029 as line breaks
@@ -31,10 +32,17 @@ Source: https://github.com/Emasoft/fastedit/issues/36
 Decision (2026-11-27): one shared splitter whose line terminators are exactly `\r\n`, `\n` and a bare `\r` (bare-CR files keep working; `detect_line_ending` and `normalize_bare_cr_for_ast` support them; grep differs only on bare-CR files); U+2028, U+2029, U+0085, \v, \f and \x1c-\x1e are line content. Used for every line-addressed view of file content; sweep the call sites in `cli.py`, `mcp/` and `inference/` that index file lines by number.
 
 ## Acceptance
-- [ ] Issue reproducer (U+2028 inside a string on line 2) changes line 3 to `b = 20`.
-- [ ] Same with U+2029, U+0085 and \f.
-- [ ] `--replace` of a symbol below such a line edits the right lines.
+- [x] Issue reproducer (U+2028 inside a string on line 2) changes line 3 to `b = 20`.
+- [x] Same with U+2029, U+0085 and \f.
+- [x] `--replace` of a symbol below such a line edits the right lines.
 
 ## Approval log
 
 - 2026-11-27T08:12:11+0100 — MANDATE issued by main-agent@fastedit (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-11-27T12:55:39+0100 — column → human_review. fixed in 5001b2e and 84fe46e; follow-up TRDD-BSP35SC4
+
+## Implementation
+
+2026-11-27: 5001b2e adds the shared splitter (split_join.split_lines_keepends and split_lines: only CRLF, LF and a bare CR end a line) and uses it in every line-addressed view in cli, mcp and inference; 84fe46e extends it to symbols delete_symbol and move_symbol and to split_join split_by_lines, split_csv_rows and split_markdown_headings.
+Tests: tests/test_issue36_unicode_line_separators.py: the reproducer for U+2028, U+2029, U+0085, FF, VT and FS (test_lines_replace_counts_like_grep), --replace, delete and move of a symbol below a separator line, read and diff line counts, bare-CR files.
+Remaining: TRDD-BSP35SC4 (backburner) classifies all 88 splitlines references; its inferred group still needs a read one by one.

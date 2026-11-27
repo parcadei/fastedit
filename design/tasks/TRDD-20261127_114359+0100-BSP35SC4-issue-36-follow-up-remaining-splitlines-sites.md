@@ -4,7 +4,7 @@ title: Issue 36 follow-up remaining splitlines sites
 column: backburner
 status: tasked
 created: 2026-11-27T11:43:59+0100
-updated: 2026-11-27T11:48:29+0100
+updated: 2026-11-27T12:56:33+0100
 current-owner: main-agent@fastedit
 created-by: main-agent@fastedit
 task-type: bugfix
@@ -27,7 +27,7 @@ approval-datetime: 2026-11-27T11:43:59+0100
 
 Source: tldr references splitlines src/fastedit -n 1000 listed 88 references on the 2026-11-27 tree just before commit 5c0dc5f (line numbers below are from that tree); the default limit of 20 had hidden most of them from the first sweep.
 Fixed in 5001b2e (line-addressed, read): the cli, chunked_merge, chunk_locator, caller_safety:404, rename, ast_utils:262, tail_target:32, move_to_file, data_gen ast_analyzer:1319, MCP diff and undo views and boundary_edit _payload_lines sites named in that commit.
-Fixed in 84fe46e (line-addressed, read, tests pass): symbols.py delete_symbol and move_symbol original_lines; split_join split_by_lines, split_csv_rows and split_markdown_headings.
+Fixed in 84fe46e (line-addressed, read; existing tests pass, and split_csv_rows has no U+2028 test of its own, see the test gap below): symbols.py delete_symbol and move_symbol original_lines; split_join split_by_lines, split_csv_rows and split_markdown_headings.
 Not file text, keeps splitlines (read from the call line): batch_execute:70 and batch_recovery:46 journals, file_lock:241, resource_hub:424, data_gen ast_analyzer:1063 stderr, cli:3509 subprocess stream; bytes.splitlines (LF and CR only) in append_plan:103 and 220 and split_join join_csv_chunks.
 Per-line content checks with no row addressing, keep splitlines (read): caller_safety:244, append_plan:341, text_match:483.
 Deferred although line-addressed (read): explicit_repair:22, 23, 47, 48; lang_attributes:268 and 831; text_heuristics:183 (trait line counts); batch_plan:163 and 246 diff previews, display-only like cmd_diff, which 5001b2e did switch.

@@ -4,7 +4,7 @@ title: Issue 26 hermetic line edits cannot add a missing final newline
 column: human_review
 status: tasked
 created: 2026-11-27T08:12:03+0100
-updated: 2026-11-27T09:27:25+0100
+updated: 2026-11-27T12:56:29+0100
 current-owner: main-agent@fastedit
 created-by: main-agent@fastedit
 task-type: bugfix
@@ -41,3 +41,7 @@ Clarification: when the snippet becomes the end of the file and ends with a term
 ## Approval log
 
 - 2026-11-27T08:12:03+0100 — MANDATE issued by main-agent@fastedit (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+
+## Evidence
+
+B31 for the model path is pinned by tests/test_encoding_matrix.py (TestCentralEolNormalizer and test_no_trailing_newline_file_replace_result_is_exact): 67 passed on 2026-11-27 at 40e337b. tests/test_structural_edges.py and tests/test_text_anchor_chunking.py also mention B31 and are not cited as evidence here.
