@@ -15,7 +15,12 @@ from pathlib import Path
 
 import pytest
 
-from fastedit.split_join import split_lines, split_lines_keepends
+from fastedit.split_join import (
+    split_by_lines,
+    split_lines,
+    split_lines_keepends,
+    split_markdown_headings,
+)
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
@@ -121,3 +126,44 @@ def test_diff_hunk_counts_lines_like_grep(tmp_path: Path):
     assert d.returncode == 0, d.stderr
     assert "@@ -1,4 +1,4 @@" in d.stdout
     assert "-b = 2" in d.stdout and "+b = 20" in d.stdout
+
+
+def test_delete_symbol_below_separator_line_removes_only_that_symbol(tmp_path: Path):
+    """delete cuts by tree-sitter rows: a U+2028 line above must not shift the cut."""
+    f = tmp_path / "m.py"
+    head = f"# note{LS}still the first comment\n\n\ndef first():\n    return 1\n"
+    f.write_bytes((head + "\n\ndef second():\n    return 2\n").encode())
+    r = run_cli("delete", str(f), "second", cwd=tmp_path)
+    assert r.returncode == 0, r.stderr
+    text = f.read_bytes().decode()
+    assert text.startswith(head)
+    assert "second" not in text and "return 2" not in text
+
+
+def test_move_symbol_below_separator_line_keeps_both_bodies(tmp_path: Path):
+    """move splices by tree-sitter rows: a U+2028 line above must not shift the spans."""
+    f = tmp_path / "m.py"
+    head = f"# note{LS}still the first comment\n\n\n"
+    f.write_bytes((head + "def first():\n    return 1\n\n\ndef second():\n    return 2\n").encode())
+    r = run_cli("move", str(f), "first", "--after", "second", cwd=tmp_path)
+    assert r.returncode == 0, r.stderr
+    text = f.read_bytes().decode()
+    assert text.startswith(head)
+    assert text.count("def first():\n    return 1\n") == 1
+    assert text.count("def second():\n    return 2\n") == 1
+    assert text.index("def second") < text.index("def first")
+
+
+def test_split_by_lines_counts_like_grep():
+    """split --lines chunks by LF-counted lines; a U+2028 inside a line is content."""
+    text = f"a\nx{LS}y\nc\nd\n"
+    assert split_by_lines(text, 2) == [f"a\nx{LS}y\n", "c\nd\n"]
+
+
+def test_split_markdown_headings_ignores_heading_text_after_a_separator():
+    """A heading marker that follows U+2028 inside a line does not start a chunk."""
+    text = f"# T\n\npara{LS}## not a heading\n\n## Real\nbody\n"
+    assert split_markdown_headings(text, 2) == [
+        f"# T\n\npara{LS}## not a heading\n\n",
+        "## Real\nbody\n",
+    ]

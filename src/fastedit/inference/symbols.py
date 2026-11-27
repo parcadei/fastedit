@@ -55,7 +55,7 @@ def delete_symbol(
     # of the module import surface); get_ast_map_from_source itself needs no
     # local import -- it is already imported at module level above.
     from ..io_utils import read_source
-    from ..split_join import normalize_bare_cr_for_ast
+    from ..split_join import normalize_bare_cr_for_ast, split_lines_keepends
 
     path = Path(file_path)
     # B21: strict decode -- an undecodable byte must never become U+FFFD in
@@ -63,7 +63,8 @@ def delete_symbol(
     # to the caller's existing refusal handling. The codec is the caller's
     # write concern: the writer re-reads/holds the encoding for _atomic_write.
     original_code, _ = read_source(path)
-    original_lines = original_code.splitlines(keepends=True)
+    # Issue 36: spans come from tree-sitter rows (CRLF/LF/CR only), so the line view uses the same splitter.
+    original_lines = split_lines_keepends(original_code)
     total_lines = len(original_lines)
 
     # In-memory AST -- bypasses tldr's decorator-span bug. Feed it an
@@ -148,7 +149,11 @@ def move_symbol(
         ValueError: If either symbol is not found, or they are the same.
     """
     from ..io_utils import read_source
-    from ..split_join import detect_line_ending, normalize_bare_cr_for_ast
+    from ..split_join import (
+        detect_line_ending,
+        normalize_bare_cr_for_ast,
+        split_lines_keepends,
+    )
 
     if symbol == after:
         raise ValueError(f"Cannot move '{symbol}' after itself.")
@@ -167,7 +172,8 @@ def move_symbol(
     had_bom = original_code.startswith("﻿")
     if had_bom:
         original_code = original_code[1:]
-    original_lines = original_code.splitlines(keepends=True)
+    # Issue 36: spans come from tree-sitter rows (CRLF/LF/CR only), so the line view uses the same splitter.
+    original_lines = split_lines_keepends(original_code)
     total_lines = len(original_lines)
     line_ending = detect_line_ending(original_code)
 

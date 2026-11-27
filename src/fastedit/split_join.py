@@ -301,7 +301,8 @@ def normalize_bare_cr_for_ast(text: str) -> str:
 
 def split_by_lines(text: str, n: int) -> list[str]:
     """Chunk raw text into groups of exactly n lines each (last group may be short)."""
-    lines = text.splitlines(keepends=True)
+    # Issue 36: "N lines" means grep-counted lines; U+2028 and friends are content.
+    lines = split_lines_keepends(text)
     if not lines:
         return [""]
     return ["".join(lines[i : i + n]) for i in range(0, len(lines), n)]
@@ -318,7 +319,7 @@ def split_csv_rows(text: str, n: int) -> list[str]:
     split incorrectly -- a real CSV parser would be needed to handle that,
     out of scope for this pass.
     """
-    lines = text.splitlines(keepends=True)
+    lines = split_lines_keepends(text)
     if not lines:
         return [""]
     header, rows = lines[0], lines[1:]
@@ -353,7 +354,7 @@ def split_markdown_headings(text: str, level: int) -> list[str]:
     import itertools
 
     marker = "#" * level + " "
-    lines = text.splitlines(keepends=True)
+    lines = split_lines_keepends(text)
     boundaries = [i for i, line in enumerate(lines) if line.startswith(marker)]
     if not boundaries:
         raise SplitJoinError(f"no level-{level} headings ('{marker.strip()} ...') found")
