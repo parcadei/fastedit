@@ -235,7 +235,7 @@ class TestCLICreate:
 class TestCLICreateAtFileContent:
     """Issue #7 applied to --content: explicit '@path' file syntax, an
     existing-file auto-detection with a stderr note, and
-    --content-is-literal to opt out and use the text verbatim."""
+    --content-is-literal to opt out of path resolution."""
 
     def test_create_content_atfile_reads_the_file(self, tmp_path: Path) -> None:
         new_file = tmp_path / "hello.py"

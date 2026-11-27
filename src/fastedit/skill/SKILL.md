@@ -86,7 +86,7 @@ fastedit edit src/app.py --replace handle_request --snippet '
   is refused; never pass `-` without piping). A snippet that names an existing
   file is auto-read from it (stderr note) — pass `--snippet-is-literal` to use
   the text verbatim. Same `@file`/`-`/`--content-is-literal` convention applies
-  to `create --content`.
+  to `create --content`, where inline text also gets one final newline.
 ## Commands
 | Command | Purpose |
 |---|---|

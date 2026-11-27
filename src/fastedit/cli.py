@@ -395,7 +395,7 @@ def _resolve_text_arg_with_origin(
             print(
                 f"note: {flag_label} resolved to an existing file "
                 f"({raw}, {line_count} lines); pass {flag_label}-is-literal "
-                f"to use the text verbatim",
+                f"to use the text itself (not a file it names)",
                 file=sys.stderr,
             )
             return text, True
