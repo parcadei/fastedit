@@ -1,0 +1,40 @@
+---
+trdd-id: A22MLM9J
+title: Issue 35 snippet-is-literal still resolves a leading at-sign as a path
+column: todo
+status: tasked
+created: 2026-11-27T08:12:11+0100
+updated: 2026-11-27T08:12:11+0100
+current-owner: main-agent@fastedit
+created-by: main-agent@fastedit
+task-type: bugfix
+min-approval-requirement: none
+assignee: main-agent@fastedit
+mandate: true
+mandated-by: none
+approved: true
+approval-judge: main-agent@fastedit
+approval-datetime: 2026-11-27T08:12:11+0100
+---
+
+# Issue 35 snippet-is-literal still resolves a leading at-sign as a path
+
+Source: https://github.com/Emasoft/fastedit/issues/35
+
+## Symptom
+`--snippet-is-literal --snippet "@pytest.mark.slow\n..."` is still resolved as an `@path` (`File name too long` / `file not found`), contrary to the help text. Related: `--replace test_a` with a snippet that omits the decorator drops the decorator silently.
+
+## Root cause
+✓ VERIFIED: `cli._resolve_snippet_text_arg` tests the `@path` form before the `literal` flag, although its own docstring calls the literal flag "the way to pass text that starts with @".
+
+## Decision (2026-11-27)
+In scope: (1) the literal flag wins over `@path` (also `create --content-is-literal`); (2) a stderr warning, exit 0, when a `--replace` drops decorator lines of the replaced span that the snippet does not restate, naming the dropped lines (the issue asks for a warning; dropping a decorator can be intended).
+
+## Acceptance
+- [ ] Issue reproducer replaces `test_a` with the decorated text.
+- [ ] `--snippet @file` without the literal flag still reads the file.
+- [ ] Replacing a decorated function with an undecorated snippet prints the warning naming `@pytest.mark.slow`.
+
+## Approval log
+
+- 2026-11-27T08:12:11+0100 — MANDATE issued by main-agent@fastedit (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.

@@ -1,0 +1,44 @@
+---
+trdd-id: P4BE984E
+title: Issue 25 append and prepend place content hermetically with normalized separator and whitespace
+column: todo
+status: tasked
+created: 2026-11-27T08:12:02+0100
+updated: 2026-11-27T08:12:02+0100
+current-owner: main-agent@fastedit
+created-by: main-agent@fastedit
+task-type: feature
+min-approval-requirement: none
+assignee: main-agent@fastedit
+mandate: true
+mandated-by: none
+approved: true
+approval-judge: main-agent@fastedit
+approval-datetime: 2026-11-27T08:12:02+0100
+---
+
+# Issue 25 append and prepend place content hermetically with normalized separator and whitespace
+
+## ⏵ STATE — READ THIS FIRST ON RESUME (authoritative; supersedes the body) — 2026-11-27
+NEXT ACTION: replace the model echo step of `fastedit append/prepend` with hermetic placement (TRDD for #29/#30/#31 share the fix).
+
+Source: https://github.com/Emasoft/fastedit/issues/25 (feature request plus owner correction comment).
+
+## State on 2026-11-27
+`fastedit append` and `prepend` exist on branch feat/create-file (commits 36de170..cd8cf00), but every placement is computed deterministically by `inference/append_plan.py` and `boundary_edit._expected_insert` (separator, final newline, EOL, trailing-whitespace strip, Markdown list indent), and `boundary_validation.validate_insertion` accepts a model candidate only when it equals original + expected insertion byte for byte. ✓ VERIFIED by reading `boundary_edit.py`, `boundary_merge.py`, `boundary_validation.py`. The model therefore adds no information: it can only reproduce the bytes already known, or fail (#29, #30, #31).
+
+## Decision (2026-11-27)
+Append and prepend splice the validated expected insertion directly, with zero model tokens. The issue body allows this: "A hermetic fast path is welcome as an optimization, but only when it gives the same guarantees." It gives exactly the same output, because it is the only output the model path could ever have had accepted. Kept unchanged: planner refusals, payload normalization, `_validate_boundary_syntax` (relative parse and unclosed-fence gate), backup and undo, per-file lock, file mode, `--as-last-member` (JSON, Python main guard) and `--after-prologue` opt-ins. This reverses the issue wording "performed by the merge model"; the final report must say so.
+
+## Not covered (stated honestly)
+YAML/TOML enclosing-block indentation inference and JSON key/value vs element signalling stay as the planner implements them today; no model placement is added.
+
+## Acceptance
+- [ ] `printf "# Notes\n\n- one\n" > probe.md; fastedit append probe.md --content "- two"` gives `# Notes\n\n- one\n- two\n`, exit 0, 0 model tokens.
+- [ ] `fastedit undo probe.md` restores the original bytes; `fastedit diff` shows only the added line.
+- [ ] append/prepend need no installed model.
+- [ ] Tests added for the hermetic path; existing append_plan/boundary tests pass.
+
+## Approval log
+
+- 2026-11-27T08:12:02+0100 — MANDATE issued by main-agent@fastedit (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.

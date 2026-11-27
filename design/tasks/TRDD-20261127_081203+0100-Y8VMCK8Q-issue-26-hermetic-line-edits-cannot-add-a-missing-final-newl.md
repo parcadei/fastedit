@@ -1,0 +1,40 @@
+---
+trdd-id: Y8VMCK8Q
+title: Issue 26 hermetic line edits cannot add a missing final newline
+column: todo
+status: tasked
+created: 2026-11-27T08:12:03+0100
+updated: 2026-11-27T08:12:03+0100
+current-owner: main-agent@fastedit
+created-by: main-agent@fastedit
+task-type: bugfix
+min-approval-requirement: none
+assignee: main-agent@fastedit
+mandate: true
+mandated-by: none
+approved: true
+approval-judge: main-agent@fastedit
+approval-datetime: 2026-11-27T08:12:03+0100
+---
+
+# Issue 26 hermetic line edits cannot add a missing final newline
+
+Source: https://github.com/Emasoft/fastedit/issues/26
+
+## Symptom
+No edit can add a missing final newline: `--replace-literal "line two" --snippet "line two\n"` on `line one\nline two` is refused as `No change resulted`.
+
+## Root cause
+✓ VERIFIED: every primitive funnels through `chunked_merge._normalize_merged_eol`, whose B31 policy strips any final terminator when the original had none. The hermetic primitives also `.rstrip("\r\n")` the snippet, so its explicit terminator is gone before the splice.
+
+## Decision (2026-11-27)
+In the hermetic line primitives (`--lines`, `--replace-literal`, `--insert-after/--insert-before`), when the produced lines become the end of the file and the snippet explicitly ends with a line terminator, the result ends with one terminator in the file convention. They never remove an existing final newline. Model and symbol paths keep B31 unchanged (it protects against spurious model-added terminators).
+
+## Acceptance
+- [ ] The issue reproducer ends with `\n`, exit 0.
+- [ ] `--lines 2:2 --snippet "line two"` (no terminator) on the same file keeps it unterminated.
+- [ ] Tests pinning B31 for the model path still pass.
+
+## Approval log
+
+- 2026-11-27T08:12:03+0100 — MANDATE issued by main-agent@fastedit (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.

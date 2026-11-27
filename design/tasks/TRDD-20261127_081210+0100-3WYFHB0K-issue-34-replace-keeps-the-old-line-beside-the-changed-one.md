@@ -1,0 +1,38 @@
+---
+trdd-id: 3WYFHB0K
+title: Issue 34 replace keeps the old line beside the changed one
+column: todo
+status: tasked
+created: 2026-11-27T08:12:10+0100
+updated: 2026-11-27T08:12:10+0100
+current-owner: main-agent@fastedit
+created-by: main-agent@fastedit
+task-type: bugfix
+min-approval-requirement: none
+assignee: main-agent@fastedit
+mandate: true
+mandated-by: none
+approved: true
+approval-judge: main-agent@fastedit
+approval-datetime: 2026-11-27T08:12:10+0100
+---
+
+# Issue 34 replace keeps the old line beside the changed one
+
+Source: https://github.com/Emasoft/fastedit/issues/34
+
+## Symptom
+`edit a.py --replace f` with a snippet that restates the whole function, changes one line inside a multi-line call and adds a comment line keeps the OLD line beside the new one, exit 0 (silent duplication).
+
+## Root cause
+✗ UNCERTAIN: not yet traced. The issue notes that the same snippet without the comment takes the validated model path correctly, and that trailing keyword lines (`k=1,`, `env=env,`) trigger the defect while a short positional `c,` does not. Suspect the deterministic replace / content-faithfulness path in `cli._try_deterministic_replace` or `inference/text_match.py` treating the changed line as an insertion.
+
+## Plan
+Encode the five variants of the issue as one parametrized test first, trace the path that writes the duplicate, fix the root cause. Candidate gate: a marker-free snippet that restates the whole definition must produce a span equal to the snippet (modulo indentation); otherwise refuse.
+
+## Acceptance
+- [ ] All five variants give the intended function (old line replaced, comment added), or refuse with exit 1; none writes a duplicate.
+
+## Approval log
+
+- 2026-11-27T08:12:10+0100 — MANDATE issued by main-agent@fastedit (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
