@@ -152,11 +152,11 @@ def test_tampered_jsonl_or_footer_fails(tmp_path, tamper):
     plan = create_plan(job, tmp_path / "job")
     lines = plan.read_text(encoding="utf-8").splitlines()
     if tamper == "entry":
-        item = json.loads(lines[0])
+        item = json.loads(lines[0])  # ubs:ignore -- a decode error must fail the test, not be caught
         item["path"] = "changed.txt"
         lines[0] = json.dumps(item, sort_keys=True, separators=(",", ":"))
     else:
-        footer = json.loads(lines[-1])
+        footer = json.loads(lines[-1])  # ubs:ignore -- a decode error must fail the test, not be caught
         footer["count"] += 1
         lines[-1] = json.dumps(footer, sort_keys=True, separators=(",", ":"))
     plan.write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -183,7 +183,7 @@ def test_staged_path_traversal_is_refused(tmp_path):
     root, job = make_job(tmp_path)
     plan = create_plan(job, tmp_path / "job")
     lines = plan.read_text(encoding="utf-8").splitlines()
-    item = json.loads(lines[0])
+    item = json.loads(lines[0])  # ubs:ignore -- a decode error must fail the test, not be caught
     item["staged_path"] = "../outside"
     lines[0] = json.dumps(item, sort_keys=True, separators=(",", ":"))
     plan.write_text("\n".join(lines) + "\n", encoding="utf-8")

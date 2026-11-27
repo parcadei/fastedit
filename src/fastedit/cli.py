@@ -66,6 +66,7 @@ def _make_backend_with_overrides(args):
         return backend_kind, VLLMEngine(
             api_base=api_base,
             model=model,
+            # ubs:ignore -- placeholder default for a local vLLM server, not a secret
             api_key=os.environ.get("FASTEDIT_VLLM_API_KEY", "not-needed"),
             max_tokens=int(os.environ.get("FASTEDIT_VLLM_MAX_TOKENS", "16384")),
         )

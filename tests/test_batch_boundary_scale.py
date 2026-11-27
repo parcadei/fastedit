@@ -52,6 +52,7 @@ def test_real_model_thousand_file_batch_boundary_lifecycle(tmp_path, tmp_path_fa
     refused = [entry for entry in entries if entry["status"] != "planned"]
     assert not refused, f"real-model boundary generation refused files: {refused[:20]}"
     assert len(entries) == 500
+    # ubs:ignore -- a decode error must fail the test, not be caught
     budget = json.loads((plan.parent / "model-budget.json").read_text())
     assert budget["used"] >= 500, f"real model worker calls={budget['used']}"
 
