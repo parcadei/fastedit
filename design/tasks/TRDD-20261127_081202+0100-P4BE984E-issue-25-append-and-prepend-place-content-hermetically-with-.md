@@ -4,7 +4,7 @@ title: Issue 25 append and prepend place content hermetically with normalized se
 column: todo
 status: tasked
 created: 2026-11-27T08:12:02+0100
-updated: 2026-11-27T08:12:02+0100
+updated: 2026-11-27T09:10:56+0100
 current-owner: main-agent@fastedit
 created-by: main-agent@fastedit
 task-type: feature
@@ -29,6 +29,7 @@ Source: https://github.com/Emasoft/fastedit/issues/25 (feature request plus owne
 
 ## Decision (2026-11-27)
 Append and prepend splice the validated expected insertion directly, with zero model tokens. The issue body allows this: "A hermetic fast path is welcome as an optimization, but only when it gives the same guarantees." It gives exactly the same output, because it is the only output the model path could ever have had accepted. Kept unchanged: planner refusals, payload normalization, `_validate_boundary_syntax` (relative parse and unclosed-fence gate), backup and undo, per-file lock, file mode, `--as-last-member` (JSON, Python main guard) and `--after-prologue` opt-ins. This reverses the issue wording "performed by the merge model"; the final report must say so.
+Fence gate: whole-file and format-declared (`lang_attributes` trait `md_fence_unclosed`, fragment=False). A Markdown file that ends inside an open fence refuses an append; `.txt`, `.py` and other formats with no spec row, and the >8 MiB `.txt/.log` streaming path, have no fence check (a fence carries no meaning there).
 
 ## Not covered (stated honestly)
 YAML/TOML enclosing-block indentation inference and JSON key/value vs element signalling stay as the planner implements them today; no model placement is added.

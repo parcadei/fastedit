@@ -25,7 +25,7 @@ Source: https://github.com/Emasoft/fastedit/issues/31
 A ~2 KB, long-line payload on a fence-free Markdown file fails: `missing payload region ... candidate length 2785, expected 3038` (the model dropped 253 bytes) or `worker timed out` with no detail. `fastedit append --help` gives no help text or default for `--timeout`, `--max-attempts`, `--as-last-member`.
 
 ## Root cause
-✓ VERIFIED: model echo step (issue-25 card). The 60 s `--timeout` default of `boundary_cli.py` is the limit that fired, not `queue_wait`.
+✓ VERIFIED: model echo step (issue-25 card). ? INFERRED: the 60 s `--timeout` default of `boundary_cli.py` is the limit that fired (the reporter run was not observed); `queue_wait` (600 s) cannot fire at 60 s.
 
 ## Plan
 Hermetic placement removes the worker, so `--timeout`, `--max-attempts`, `--model-path`, `--cache-dir` do nothing for append/prepend and are removed (no legacy flags). `--as-last-member` and `--after-prologue` get help text naming the supported formats.

@@ -4,7 +4,7 @@ title: Issue 34 replace keeps the old line beside the changed one
 column: todo
 status: tasked
 created: 2026-11-27T08:12:10+0100
-updated: 2026-11-27T08:12:10+0100
+updated: 2026-11-27T09:10:54+0100
 current-owner: main-agent@fastedit
 created-by: main-agent@fastedit
 task-type: bugfix
@@ -36,3 +36,7 @@ Encode the five variants of the issue as one parametrized test first, trace the 
 ## Approval log
 
 - 2026-11-27T08:12:10+0100 — MANDATE issued by main-agent@fastedit (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+
+## Decision (2026-11-27)
+
+The leading restated run skips pure-insertion lines (narrowed from judging every gap, which would refuse faithful partial-insertion snippets under preserve-by-default). Deeper root cause: the gate justified a drop by rename pairing or unique key that the deterministic splice never performed; the gate now refuses when a justified-replaced original survives in the splice. Follow-up: only the first dropping gap after the leading run is judged.

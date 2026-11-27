@@ -4,7 +4,7 @@ title: Issue 26 hermetic line edits cannot add a missing final newline
 column: todo
 status: tasked
 created: 2026-11-27T08:12:03+0100
-updated: 2026-11-27T08:12:03+0100
+updated: 2026-11-27T09:10:52+0100
 current-owner: main-agent@fastedit
 created-by: main-agent@fastedit
 task-type: bugfix
@@ -28,7 +28,9 @@ No edit can add a missing final newline: `--replace-literal "line two" --snippet
 ✓ VERIFIED: every primitive funnels through `chunked_merge._normalize_merged_eol`, whose B31 policy strips any final terminator when the original had none. The hermetic primitives also `.rstrip("\r\n")` the snippet, so its explicit terminator is gone before the splice.
 
 ## Decision (2026-11-27)
-In the hermetic line primitives (`--lines`, `--replace-literal`, `--insert-after/--insert-before`), when the produced lines become the end of the file and the snippet explicitly ends with a line terminator, the result ends with one terminator in the file convention. They never remove an existing final newline. Model and symbol paths keep B31 unchanged (it protects against spurious model-added terminators).
+In the hermetic line primitives (`--lines`, `--replace-literal`, `--insert-after/--insert-before`), when the produced lines become the end of the file and the snippet explicitly ends with a line terminator, the file ends exactly as the snippet ends (its terminator and any trailing blank lines, in the file convention; see the clarification below). They never remove an existing final newline. Model and symbol paths keep B31 unchanged (it protects against spurious model-added terminators).
+Not covered: symbol and heading `--replace` (the anchored SKILL.md case of the issue) keep B31; a missing final newline is added with `--lines N:N` or `--replace-literal` on the last line and a snippet that ends with a newline.
+Clarification: when the snippet becomes the end of the file and ends with a terminator, the file ends exactly as the snippet ends, its trailing blank lines included (`x\n}` with `--lines 2:2` and snippet `}\n\n` gives `x\n}\n\n`).
 
 ## Acceptance
 - [ ] The issue reproducer ends with `\n`, exit 0.
