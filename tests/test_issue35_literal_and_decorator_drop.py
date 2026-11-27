@@ -56,7 +56,8 @@ def test_create_content_is_literal_keeps_at_text(tmp_path: Path):
         cwd=tmp_path,
     )
     assert r.returncode == 0, r.stderr
-    assert target.read_text(encoding="utf-8") == "@x"
+    # Issue 37: literal --content is inline text, so it gets one final newline.
+    assert target.read_text(encoding="utf-8") == "@x\n"
 
 
 DECORATED = "@pytest.mark.slow  # slow\ndef test_a():\n    x = 1\n"

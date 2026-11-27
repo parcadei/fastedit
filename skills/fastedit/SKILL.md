@@ -104,7 +104,7 @@ fastedit edit src/app.py --replace handle_request --snippet '
 | `rename <file> <old> <new>` | AST-verified rename in one file; strings/comments untouched (`--dry-run`) |
 | `rename-all <dir> <old> <new>` | Rename across a tree; vendor/build dirs skipped (`--dry-run`, `--only kind`) |
 | `move-to-file <sym> <src> <dst>` | Move a symbol to another file, rewrite importers (`--dry-run`, `--after`) |
-| `create <file>` | New text file from `--content`, `--content-file` or stdin (`--force`, `--parents`) |
+| `create <file>` | New text file from `--content`, `--content-file` or stdin (`--force`, `--parents`); inline `--content` gets a final newline if missing, content read from a file or stdin gets none added |
 | `duplicate <src> <dst>` | Byte-for-byte copy, binary-safe (`--force`, `--parents`) |
 | `split <file> --out DIR` | Format-aware split: `--rows`, `--by heading`, `--by element`, `--lines` |
 | `join PARTS... -o FILE` | Invert split via the manifest, or explicit parts in order |

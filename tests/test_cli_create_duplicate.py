@@ -271,7 +271,8 @@ class TestCLICreateAtFileContent:
 
     def test_create_content_is_literal_keeps_path_string_verbatim(self, tmp_path: Path) -> None:
         """file exists AND --content-is-literal → the PATH STRING is the
-        content, verbatim; the file's own content must NOT be read."""
+        content (plus the one final newline inline text gets, issue 37); the
+        file's own content must NOT be read."""
         new_file = tmp_path / "hello.py"
         content_file = tmp_path / "content.txt"
         content_file.write_text("x = 1\n", encoding="utf-8")
@@ -283,7 +284,8 @@ class TestCLICreateAtFileContent:
         )
 
         assert result.returncode == 0, result.stderr
-        assert new_file.read_text(encoding="utf-8") == str(content_file)
+        # Issue 37: literal --content is inline text, so it gets one final newline.
+        assert new_file.read_text(encoding="utf-8") == str(content_file) + "\n"
         assert "resolved to an existing file" not in result.stderr
 
     def test_create_content_multiline_text_is_never_detected_as_a_path(

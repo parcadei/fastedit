@@ -42,7 +42,7 @@ from pathlib import Path
 
 from .cli_help import EPILOG
 from .file_lock import FileLockedError, acquire_edit_lock
-from .split_join import split_lines, split_lines_keepends
+from .split_join import detect_line_ending, split_lines, split_lines_keepends
 
 # ---------------------------------------------------------------------------
 # Backend helpers (for model-using subcommands: edit, batch-edit, multi-edit)
@@ -320,7 +320,9 @@ def _read_dash_stdin(
     return data
 
 
-def _resolve_snippet_text_arg(raw: str, flag_label: str, literal: bool) -> str:
+def _resolve_text_arg_with_origin(
+    raw: str, flag_label: str, literal: bool,
+) -> tuple[str, bool]:
     """Resolve a --snippet / --content text with @file syntax (issue #7).
 
     Resolution order:
@@ -341,18 +343,22 @@ def _resolve_snippet_text_arg(raw: str, flag_label: str, literal: bool) -> str:
 
     '-' (stdin) is handled by :func:`_read_dash_stdin` before this helper
     and never reaches it.
+
+    Returns ``(text, from_file)``: *from_file* is True when the text was read
+    from a file (``@path`` or an auto-read path) and False when *raw* itself
+    is the text. Issue 37: ``create`` adds a final newline only to the latter.
     """
     # Issue 35: the literal check MUST come before the @path form. It used
     # to sit after it, so `--snippet-is-literal --snippet "@pytest.mark.x..."`
     # was read as a path and failed "file not found" -- the very flag
     # documented as the way to pass text starting with '@' could not do it.
     if literal:
-        return raw
+        return raw, False
 
     if raw.startswith("@") and len(raw) > 1:
         at_path = Path(raw[1:])
         try:
-            return at_path.read_text(encoding="utf-8")
+            return at_path.read_text(encoding="utf-8"), True
         except FileNotFoundError:
             print(f"Error: {flag_label} @{at_path}: file not found", file=sys.stderr)
             sys.exit(1)
@@ -382,7 +388,7 @@ def _resolve_snippet_text_arg(raw: str, flag_label: str, literal: bool) -> str:
             try:
                 text = candidate.read_text(encoding="utf-8")
             except (OSError, UnicodeDecodeError):
-                return raw  # undecodable/unreadable guess: keep the literal text
+                return raw, False  # undecodable/unreadable guess: keep the literal text
             line_count = text.count("\n") + (
                 1 if text and not text.endswith("\n") else 0
             )
@@ -392,9 +398,14 @@ def _resolve_snippet_text_arg(raw: str, flag_label: str, literal: bool) -> str:
                 f"to use the text verbatim",
                 file=sys.stderr,
             )
-            return text
+            return text, True
 
-    return raw
+    return raw, False
+
+
+def _resolve_snippet_text_arg(raw: str, flag_label: str, literal: bool) -> str:
+    """Resolve a --snippet / --content text; see _resolve_text_arg_with_origin."""
+    return _resolve_text_arg_with_origin(raw, flag_label, literal)[0]
 
 
 # ---------------------------------------------------------------------------
@@ -2998,13 +3009,22 @@ def cmd_create(args):
         # bounded, TTY refused) instead of writing a literal '-'. Issue #7:
         # otherwise the text goes through @file resolution / existing-file
         # auto-detection (--content-is-literal opts out).
-        content_text = (
-            _read_dash_stdin("--content")
-            if args.content == "-"
-            else _resolve_snippet_text_arg(
+        if args.content == "-":
+            content_text, inline = _read_dash_stdin("--content"), False
+        else:
+            content_text, from_file = _resolve_text_arg_with_origin(
                 args.content, "--content", getattr(args, "content_is_literal", False),
             )
-        )
+            inline = not from_file
+        # Issue 37: inline --content text gets ONE final line terminator when it
+        # is non-empty and has none. A shell argument cannot easily carry a
+        # trailing newline, so a Markdown file made this way failed MD047. The
+        # terminator follows the text's own convention (detect_line_ending:
+        # CRLF, bare CR or LF). Text read from '@path', an auto-read file, '-',
+        # --content-file or plain stdin gets nothing added: those are how a file
+        # with no final newline is still created.
+        if inline and content_text and not content_text.endswith(("\n", "\r")):
+            content_text += detect_line_ending(content_text)
         raw = content_text.encode("utf-8")
     elif args.content_file is not None:
         raw = (
@@ -3902,12 +3922,14 @@ def main():
         default=None,
         help="File content, '@path' to read it from a file, or '-' for "
              "piped stdin (alternative: --content-file, or stdin if neither "
-             "is given)",
+             "is given). Inline text gets one final newline when it has none; "
+             "content read via '@path', '-', --content-file or stdin gets none added",
     )
     create_p.add_argument(
         "--content-is-literal", action="store_true",
-        help="Use --content text verbatim: never resolve '@path' and never "
-             "auto-read content that names an existing file",
+        help="Use --content text as typed: never resolve '@path' and never "
+             "auto-read content that names an existing file (the text still "
+             "gets one final newline when it has none)",
     )
     create_p.add_argument(
         "--content-file",

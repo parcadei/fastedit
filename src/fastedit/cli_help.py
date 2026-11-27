@@ -294,13 +294,14 @@ COMMANDS: tuple[Command, ...] = (
                 (
                     "Refuses to overwrite an existing file (--force), refuses missing parents",
                     "(--parents), refuses binary content. With neither content flag, reads stdin.",
+                    "Inline --content gets one final newline if missing; file or stdin content gets none.",
                 ),
             ),
             Example(
                 ("create", "docs/notes.md", "--content-file", "notes.md", "--parents"),
                 (
                     "--content-file takes a path, or '-' for piped stdin. '--content @f.py'",
-                    "reads content from a file; '--content-is-literal' uses the text verbatim.",
+                    "reads content from a file; '--content-is-literal' never reads a file.",
                 ),
             ),
         ),
