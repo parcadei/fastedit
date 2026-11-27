@@ -1420,10 +1420,16 @@ def _inherit_literal_indent(
     starts at column 0 (the caller did not choose an indentation) and the
     anchor line is itself indented, the anchor's leading whitespace is
     inherited uniformly; a snippet that specifies its own indentation
-    stays verbatim, and a column-0 anchor inherits nothing. Inherited
-    blank lines stay blank.
+    stays verbatim, and a column-0 or blank anchor inherits nothing.
+    Inherited blank lines stay blank.
     """
-    anchor_indent = anchor_line[: len(anchor_line) - len(anchor_line.lstrip())]
+    # Issue 32: the indent is the anchor line's leading SPACES/TABS only. The old
+    # ``len(line) - len(line.lstrip())`` also counted the line terminator, so a
+    # blank anchor line yielded "\n" as its "indent" and a newline was glued
+    # in front of every snippet line.
+    anchor_body = anchor_line.rstrip("\r\n")
+    anchor_text = anchor_body.lstrip(" \t")
+    anchor_indent = anchor_body[: len(anchor_body) - len(anchor_text)] if anchor_text else ""
     nonblank = [ln for ln in snippet_lines if ln.strip()]
     if (
         nonblank
@@ -1439,6 +1445,65 @@ def _inherit_literal_indent(
             True,
         )
     return snippet_lines, False
+
+
+def _split_literal_snippet(
+    snippet: str, line_ending: str,
+) -> tuple[list[str], bool] | None:
+    """Split a hermetic-primitive snippet into terminated lines.
+
+    Returns ``(lines, terminated)`` or ``None`` when the snippet has no
+    characters at all. Exactly ONE final line terminator is structure (it
+    ends the last line); every further one is content, so a closing brace
+    followed by two terminators is the brace plus one blank line (issue 32
+    R3). The old rstrip of all terminators deleted every one of them. The
+    text is split on the file's own *line_ending* after normalizing, so a
+    CRLF file never gets the stray carriage return the old split on LF
+    left in front of the terminator.
+    ``terminated`` tells whether the caller explicitly ended the last line
+    (issue 26 uses it when the lines land at the end of the file).
+    """
+    from .split_join import normalize_line_endings
+
+    text = normalize_line_endings(snippet, line_ending)
+    if not text:
+        return None
+    terminated = text.endswith(line_ending)
+    body = text[: -len(line_ending)] if terminated else text
+    return [ln + line_ending for ln in body.split(line_ending)], terminated
+
+
+def _finish_hermetic_merge(
+    result_lines: list[str],
+    original_code: str,
+    line_ending: str,
+    ends_file_terminated: bool,
+) -> str:
+    """Funnel the spliced lines through the file EOL policy (issue 26).
+
+    ``_normalize_merged_eol`` strips every trailing terminator when the
+    original had none, which silently undid an EXPLICIT final terminator
+    of a snippet that became the end of the file (a no-op refusal for
+    ``line two`` -> ``line two`` plus newline) and collapsed intended
+    trailing blank lines. Decision on the issue 26 card: for these
+    hermetic primitives, a snippet that explicitly ended with a terminator
+    and whose lines are the end of the file makes the file end EXACTLY as
+    the snippet ends, trailing blank lines included. The funnel itself
+    already restores a final newline the original had, so none is ever
+    removed.
+    """
+    from .inference.chunked_merge import _normalize_merged_eol
+
+    raw = "".join(result_lines)
+    merged = _normalize_merged_eol(raw, original_code)
+    if ends_file_terminated:
+        # WHY: the funnel rstrips ALL terminators for an unterminated
+        # original, so the snippet's own trailing terminators are re-applied
+        # verbatim. The produced lines already carry the file's line_ending,
+        # and nothing follows them, so their tail is the file tail.
+        produced_tail = raw[len(raw.rstrip("\r\n")):]
+        merged = merged.rstrip("\r\n") + produced_tail
+    return merged
 
 
 def _apply_insert_after_before(
@@ -1464,32 +1529,37 @@ def _apply_insert_after_before(
     _atomic_write with the read-time stat, so the usual backup, codec,
     BOM, permission-mode, and lost-update guards all apply.
     """
-    from .inference.chunked_merge import _normalize_merged_eol
     from .mcp.backup import _atomic_write
-    from .split_join import detect_line_ending, normalize_line_endings
+    from .split_join import detect_line_ending
 
     anchor_idx = _resolve_line_literal(
         original_lines, literal, "--insert", occurrence=occurrence,
     )
     line_ending = detect_line_ending(original_code)
-    snippet_text = normalize_line_endings(snippet, line_ending).rstrip("\r\n")
-    if not snippet_text:
+    split = _split_literal_snippet(snippet, line_ending)
+    if split is None:
         _print_edit_refusal(
             "the snippet is empty; there is nothing to insert. Pass the "
             "line(s) to insert via --snippet, @path, or piped stdin."
         )
         sys.exit(1)
-    snippet_lines = [
-        ln + line_ending for ln in snippet_text.split("\n")
-    ]
+    snippet_lines, terminated = split
     snippet_lines, reindented = _inherit_literal_indent(
         snippet_lines, original_lines[anchor_idx], line_ending,
     )
     insert_at = anchor_idx if before else anchor_idx + 1
-    result_lines = (
-        original_lines[:insert_at] + snippet_lines + original_lines[insert_at:]
+    head = list(original_lines[:insert_at])
+    # Issue 27: splicing after an UNTERMINATED last line glued the snippet
+    # onto it ("bodymore"). The anchor must end its line before anything
+    # follows it; the funnel below removes the surplus terminator again when
+    # the file itself had none.
+    if head and not head[-1].endswith(("\n", "\r")):
+        head[-1] += line_ending
+    result_lines = head + snippet_lines + original_lines[insert_at:]
+    merged = _finish_hermetic_merge(
+        result_lines, original_code, line_ending,
+        terminated and insert_at == len(original_lines),
     )
-    merged = _normalize_merged_eol("".join(result_lines), original_code)
     _atomic_write(
         path, merged, backups=backups, encoding=encoding, expected_stat=read_stat,
     )
@@ -1602,16 +1672,15 @@ def _apply_replace_literal(
     column-0 snippet (issue #22 semantics), the shared write gate above,
     and the usual backup/codec/BOM/stat/lock machinery of _atomic_write.
     """
-    from .inference.chunked_merge import _normalize_merged_eol
     from .mcp.backup import _atomic_write
-    from .split_join import detect_line_ending, normalize_line_endings
+    from .split_join import detect_line_ending
 
     anchor_idx = _resolve_line_literal(
         original_lines, literal, "--replace-literal", occurrence=occurrence,
     )
     line_ending = detect_line_ending(original_code)
-    snippet_text = normalize_line_endings(snippet, line_ending).rstrip("\r\n")
-    if not snippet_text:
+    split = _split_literal_snippet(snippet, line_ending)
+    if split is None:
         _print_edit_refusal(
             "the snippet is empty; there is nothing to replace the line "
             "with. Pass the new content via --snippet, @path, or piped "
@@ -1619,15 +1688,17 @@ def _apply_replace_literal(
             "--delete."
         )
         sys.exit(1)
+    snippet_lines, terminated = split
     snippet_lines, reindented = _inherit_literal_indent(
-        [ln + line_ending for ln in snippet_text.split("\n")],
-        original_lines[anchor_idx],
-        line_ending,
+        snippet_lines, original_lines[anchor_idx], line_ending,
     )
     result_lines = (
         original_lines[:anchor_idx] + snippet_lines + original_lines[anchor_idx + 1:]
     )
-    merged = _normalize_merged_eol("".join(result_lines), original_code)
+    merged = _finish_hermetic_merge(
+        result_lines, original_code, line_ending,
+        terminated and anchor_idx == len(original_lines) - 1,
+    )
     refusal = _hermetic_write_gate(path, original_code, merged, language)
     if refusal is not None:
         _print_edit_refusal(refusal)
@@ -1662,9 +1733,8 @@ def _apply_lines_replace(
     the deletion form). Bounds, EOL/trailing state, the relative parse
     gate, a no-op refusal, and the usual atomic-write guards apply.
     """
-    from .inference.chunked_merge import _normalize_merged_eol
     from .mcp.backup import _atomic_write
-    from .split_join import detect_line_ending, normalize_line_endings
+    from .split_join import detect_line_ending
 
     try:
         start, end = _parse_lines_range(lines_spec, len(original_lines))
@@ -1672,18 +1742,17 @@ def _apply_lines_replace(
         _print_edit_refusal(str(e))
         sys.exit(1)
     line_ending = detect_line_ending(original_code)
-    snippet_text = normalize_line_endings(snippet, line_ending).rstrip("\r\n")
-    if not snippet_text:
+    split = _split_literal_snippet(snippet, line_ending)
+    if split is None:
         _print_edit_refusal(
             f"the snippet is empty; --lines {start}:{end} with --snippet "
             "must carry the replacement content. To DELETE the range "
             "instead, drop --snippet and pass --delete."
         )
         sys.exit(1)
+    snippet_lines, terminated = split
     snippet_lines, reindented = _inherit_literal_indent(
-        [ln + line_ending for ln in snippet_text.split("\n")],
-        original_lines[start - 1],
-        line_ending,
+        snippet_lines, original_lines[start - 1], line_ending,
     )
     result_lines = (
         original_lines[: start - 1] + snippet_lines + original_lines[end:]
@@ -1694,7 +1763,10 @@ def _apply_lines_replace(
             "leave the file empty; refusing."
         )
         sys.exit(1)
-    merged = _normalize_merged_eol("".join(result_lines), original_code)
+    merged = _finish_hermetic_merge(
+        result_lines, original_code, line_ending,
+        terminated and end == len(original_lines),
+    )
     refusal = _hermetic_write_gate(path, original_code, merged, language)
     if refusal is not None:
         _print_edit_refusal(refusal)
