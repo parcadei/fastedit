@@ -322,13 +322,14 @@ def _resolve_snippet_text_arg(raw: str, flag_label: str, literal: bool) -> str:
     """Resolve a --snippet / --content text with @file syntax (issue #7).
 
     Resolution order:
-      1. ``@<path>`` -- ALWAYS read that file; explicit, never magic. A
+      1. *literal* True -- return *raw* verbatim. This is the
+         ``--snippet-is-literal`` / ``--content-is-literal`` opt-out that
+         disables ALL resolution (and the way to pass text that starts
+         with '@').
+      2. ``@<path>`` -- ALWAYS read that file; explicit, never magic. A
          missing or undecodable file is a clean exit 1: the explicit form
          must never silently fall back to splicing the literal "@<path>"
          string into a file.
-      2. *literal* True -- return *raw* verbatim. This is the
-         ``--snippet-is-literal`` / ``--content-is-literal`` opt-out that
-         disables detection (and the way to pass text that starts with '@').
       3. Auto-detection: a single-line value under
          ``_ATFILE_AUTODETECT_MAX_CHARS`` chars that names an EXISTING
          REGULAR file is read as the text, with a stderr note saying so.
@@ -339,6 +340,13 @@ def _resolve_snippet_text_arg(raw: str, flag_label: str, literal: bool) -> str:
     '-' (stdin) is handled by :func:`_read_dash_stdin` before this helper
     and never reaches it.
     """
+    # Issue 35: the literal check MUST come before the @path form. It used
+    # to sit after it, so `--snippet-is-literal --snippet "@pytest.mark.x..."`
+    # was read as a path and failed "file not found" -- the very flag
+    # documented as the way to pass text starting with '@' could not do it.
+    if literal:
+        return raw
+
     if raw.startswith("@") and len(raw) > 1:
         at_path = Path(raw[1:])
         try:
@@ -355,9 +363,6 @@ def _resolve_snippet_text_arg(raw: str, flag_label: str, literal: bool) -> str:
                 file=sys.stderr,
             )
             sys.exit(1)
-
-    if literal:
-        return raw
 
     is_pathlike = (
         bool(raw)
@@ -1105,6 +1110,88 @@ def _blank_only_noop_note(
     )
 
 
+def _report_dropped_pre_symbol_lines(
+    original_code: str,
+    merged_code: str,
+    replace_sym: str,
+    language: str | None,
+    path,
+) -> None:
+    """Issue 35: warn (stderr, exit stays 0) when a --replace write lost lines
+    that sat inside the replaced span ABOVE the symbol-naming line.
+
+    Decorators, attributes, annotations and attached comments belong to the
+    symbol's span but are not part of its name line, so a snippet that does
+    not restate them removes them silently. A line counts as dropped when its
+    stripped text occurs fewer times in the written file than in the
+    original -- generic, no per-language list. Runs after the write, so it
+    never changes what was written; it only makes the loss visible.
+    """
+    from collections import Counter
+
+    from .inference.ast_utils import _resolve_symbol
+    from .inference.chunked_merge import get_ast_map_from_source
+    from .split_join import normalize_bare_cr_for_ast
+
+    ast_nodes = get_ast_map_from_source(
+        normalize_bare_cr_for_ast(original_code), str(path), language,
+    )
+    target = _resolve_symbol(replace_sym, ast_nodes or [])
+    if target is None:
+        return
+    span = original_code.splitlines()[target.line_start - 1:target.line_end]
+    bare_name = re.split(r"[.:#/\\]+", target.name)[-1]
+    name_idx = next((i for i, ln in enumerate(span) if bare_name in ln), 0)
+    original_counts = Counter(ln.strip() for ln in original_code.splitlines())
+    merged_counts = Counter(ln.strip() for ln in merged_code.splitlines())
+    dropped: list[str] = []
+    for ln in span[:name_idx]:
+        text = ln.strip()
+        if (
+            text
+            and merged_counts[text] < original_counts[text]
+            and text not in dropped
+        ):
+            dropped.append(text)
+    if not dropped:
+        return
+    listed = "; ".join(f"`{t}`" for t in dropped)
+    print(
+        f"Warning: --replace {replace_sym} removed {len(dropped)} line(s) "
+        f"above the definition line that the snippet did not restate: "
+        f"{listed}. Restate them in the snippet to keep them "
+        f"(`fastedit undo {path}` reverts the edit).",
+        file=sys.stderr,
+    )
+
+
+def _warn_dropped_pre_symbol_lines(
+    original_code: str,
+    merged_code: str,
+    replace_sym: str,
+    language: str | None,
+    path,
+) -> None:
+    """Run the issue 35 check without letting it fail a completed write.
+
+    The edit is already on disk when this runs; an exception here would
+    turn a successful edit into a traceback and skip the success line. So a
+    failure is reported explicitly on stderr (never silent) and the exit
+    status stays that of the edit.
+    """
+    try:
+        _report_dropped_pre_symbol_lines(
+            original_code, merged_code, replace_sym, language, path,
+        )
+    except Exception as e:  # noqa: BLE001 -- advisory check after a completed write: report the skip, never fail the edit
+        print(
+            f"Note: could not check --replace {replace_sym} for dropped "
+            f"decorator/attribute lines ({type(e).__name__}: {e}); the edit "
+            f"itself was written.",
+            file=sys.stderr,
+        )
+
+
 # ---------------------------------------------------------------------------
 # Hermetic literal line primitives (issue #14)
 #
@@ -1829,6 +1916,12 @@ def _cmd_edit_locked(args):
             except ConcurrentModificationError as e:
                 print(f"Error: {e}", file=sys.stderr)
                 sys.exit(1)
+            # Issue 35: hooked after the write so the deterministic path (here)
+            # and the model path below warn identically when a decorator or
+            # attached comment above the definition line was not restated.
+            _warn_dropped_pre_symbol_lines(
+                original_code, result.merged_code, replace_sym, language, path,
+            )
             note = _maybe_impact_note(result.merged_code)
             print(
                 f"Applied edit to {args.file}. "
@@ -1900,6 +1993,11 @@ def _cmd_edit_locked(args):
     except ConcurrentModificationError as e:
         print(f"Error: {e}", file=sys.stderr)
         sys.exit(1)
+    if replace_sym and not after_sym:
+        # Issue 35: same post-write loss warning as the deterministic path.
+        _warn_dropped_pre_symbol_lines(
+            original_code, result.merged_code, replace_sym, language, path,
+        )
     note = _maybe_impact_note(result.merged_code)
 
     tok_per_sec = (
