@@ -374,11 +374,11 @@ def _complete_restatement_removals(
     return uncovered
 
 
-def _leading_restatement_gap_unjustified(
+def _leading_restatement_gap(
     original_func: str,
     tokens: list[tuple[str, int | None, str | None]],
-) -> str | None:
-    """Decline a WHOLESALE-FRAGMENT restatement rewrite (issue #16, defect 4).
+) -> tuple[list[str], list[str]] | None:
+    """Locate a WHOLESALE-FRAGMENT restatement gap (issue #16 defect 4, issue #34).
 
     The defect-4 shape: a ``replace=`` snippet that restates the target
     span's LEADING content (its anchors form a consecutive run starting at
@@ -389,31 +389,39 @@ def _leading_restatement_gap_unjustified(
     beside the declared new line), silently turning a replacement intent
     into a duplication — and the deterministic path ratifies a wholesale
     rewrite with 0 model tokens while the same shape through the model
-    path (a merge that drops the line) is rejected. Same input, different
-    verdict: the exact nondeterminism the issue pins.
+    path (a merge that drops the line) is rejected.
 
-    The fix reads as one declarative rule over the editor's own token
-    binding: with a leading restated run of >= 2 anchors and an embedded
-    declared NEW line, the gap's dropped originals must be justified by
-    the battery's own rules — a unique keyed identity or a high-similarity
-    rename pairing (:func:`_find_rename_pairs`), computed with the SAME
-    call the battery uses, so both gates can never disagree. A wholly
-    different replacement line has neither → the deterministic path
-    declines and the model path's merge is judged by the battery.
+    Returns ``(original_gap_lines, declared_new_lines)`` for that gap, or
+    ``None`` when the snippet has no such gap. The caller
+    (:func:`_deterministic_result_unfaithful_reason`) judges the dropped
+    originals with the battery's own rules (a unique keyed identity or a
+    high-similarity rename pairing, :func:`_unjustified_deletion_reason`)
+    and then requires that a justified replaced original is really GONE
+    from the splice.
 
     Partial snippets anchored around an insertion point (no leading
     restatement), trailing-appends (no embedded new line between anchors),
     complete symbol re-definitions (direct-swap's structural proof) and
-    anything marker-bearing keep their existing semantics.
+    anything marker-bearing return ``None`` — their existing semantics.
     """
     orig, _orig_raw = _raw_content_lines(original_func)
-    # Leading consecutive context-anchored run: snippet content anchored
-    # to orig[0..idx-1] in order.
+    # Leading restated run: snippet content anchored to orig[0..idx-1] in
+    # order. Issue #34: PURE-INSERTION new lines (declared before the first
+    # anchor or between two ADJACENT anchors) do not break the run — they
+    # drop nothing. Treating them as a break let one added comment line hide
+    # a replaced line later in the same restatement (the original survived
+    # beside its replacement), because the first gap was then never judged.
     idx = 0
     i = 0
-    while i < len(tokens) and tokens[i][0] == "context" and tokens[i][1] == idx:
-        idx += 1
-        i += 1
+    while i < len(tokens):
+        j = i
+        while j < len(tokens) and tokens[j][0] == "new":
+            j += 1
+        if j < len(tokens) and tokens[j][0] == "context" and tokens[j][1] == idx:
+            idx += 1
+            i = j + 1
+        else:
+            break
     if idx < 2 or i >= len(tokens) or tokens[i][0] != "new":
         return None  # no leading restated run, or the next token is not new
     seg_tokens: list[tuple[str, int | None, str | None]] = []
@@ -435,15 +443,7 @@ def _leading_restatement_gap_unjustified(
         return None  # nothing dropped inside the embedded gap
     if any(t[0] == "marker" for t in seg_tokens):
         return None  # a marker gap declares keep-the-rest, not a rewrite
-    dropped_local = list(range(next_anchor - idx))
-    return _unjustified_deletion_reason(
-        orig[idx:next_anchor],
-        dropped_local,
-        seg_new,
-        [], [],
-        allow_positional=False,
-        allow_complete_replacement=False,
-    )
+    return orig[idx:next_anchor], seg_new
 
 
 def _deterministic_result_is_faithful(
@@ -571,6 +571,7 @@ def _deterministic_result_unfaithful_reason(
     if not any(t[0] == "marker" for t in tokens):
         orig, _orig_raw = _raw_content_lines(original_func)
         removals = _complete_restatement_removals(orig, tokens)
+        replaced: list[str] = []  # originals the snippet declares replaced
         if removals:
             new_lines = [t[2] for t in tokens if t[0] == "new" and t[2]]
             justification = _unjustified_deletion_reason(
@@ -587,11 +588,33 @@ def _deterministic_result_unfaithful_reason(
                     "identity with the declared new line or by a "
                     "high-similarity rename pairing"
                 )
-        fragment_reason = _leading_restatement_gap_unjustified(
-            original_func, tokens,
-        )
-        if fragment_reason is not None:
-            return fragment_reason
+            replaced.extend(orig[r] for r in removals)
+        gap = _leading_restatement_gap(original_func, tokens)
+        if gap is not None:
+            gap_orig, gap_new = gap
+            fragment_reason = _unjustified_deletion_reason(
+                gap_orig, list(range(len(gap_orig))), gap_new, [], [],
+                allow_positional=False,
+                allow_complete_replacement=False,
+            )
+            if fragment_reason is not None:
+                return fragment_reason
+            replaced.extend(gap_orig)
+        # Issue #34: a justification (keyed identity / rename pairing) only
+        # says the original MAY be replaced; the deterministic splice is
+        # preserve-by-default and never drops it, so a justified original
+        # still present in the splice is the replacement duplicated beside
+        # its old line — exactly what the unjustified path refuses. Refuse
+        # it too and let the model path perform the real replacement.
+        orig_counts = Counter(orig)
+        edited_counts = Counter(_raw_content_lines(edited)[0])
+        for line in replaced:
+            if edited_counts[line] >= orig_counts[line]:
+                return (
+                    f"declared replacement left the original in place: "
+                    f"{line!r} survives beside the new line it was "
+                    "replaced by"
+                )
 
     return _hallucination_reason(
         original_func, edited, snippet, tokens=tokens,
