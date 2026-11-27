@@ -4,7 +4,7 @@ title: Issue 28 keep-marker inside Markdown inline code refuses a section replac
 column: todo
 status: tasked
 created: 2026-11-27T08:12:05+0100
-updated: 2026-11-27T08:12:05+0100
+updated: 2026-11-27T10:52:23+0100
 current-owner: main-agent@fastedit
 created-by: main-agent@fastedit
 task-type: bugfix
@@ -37,3 +37,10 @@ Decide mid-line markers only where the snippet language has that line-comment op
 ## Approval log
 
 - 2026-11-27T08:12:05+0100 — MANDATE issued by main-agent@fastedit (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+
+## Implementation plan (2026-11-27)
+
+Verified: markers.is_marker_line is line-anchored (B15); the merge engine treats only whole-line markers as directives, so a mid-line marker is content in every language.
+Declared data: markers.LINE_COMMENT_OPENERS keyed by detect_language names (markdown, html, xml, xml_dtd and css have none; json keeps //; sql has -- and #; php has // and #); line_comment_openers(language) falls back to # and // for an unknown or missing language.
+text_match.snippet_has_keep_marker gains language=None; comment_start and apostrophe_partner test opener_at over those openers, so the default reproduces the old behaviour exactly; cli._try_deterministic_replace, the only caller, passes its language.
+Tests: tests/test_issue28_keep_marker_language.py covers the table for every detected language, Markdown inline-code mentions, whole-line refusals, Python and JavaScript mid-line refusals, and the issue reproducer.
