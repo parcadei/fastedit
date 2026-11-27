@@ -88,6 +88,30 @@ def normalize_line_endings(text: str, target: str) -> str:
     canonical = text.replace("\r\n", "\n").replace("\r", "\n")
     return canonical if target == "\n" else canonical.replace("\n", target)
 
+
+# Issue 36: the ONLY line terminators are CRLF, LF and a bare CR. str.splitlines
+# also breaks on U+2028, U+2029, U+0085, VT, FF and FS-RS, so a line-addressed
+# view built with it drifts from grep/tldr and from tree-sitter rows (both
+# count LF only) as soon as a file holds one of those characters inside a
+# string or comment. Every view of FILE CONTENT that is addressed by line
+# number must use these helpers; text that is only compared or displayed as
+# a unit (snippets, messages, subprocess output) may keep splitlines.
+_LINE_WITH_EOL_RE = re.compile(r"[^\r\n]*(?:\r\n|\r|\n)|[^\r\n]+")
+
+
+def split_lines_keepends(text: str) -> list[str]:
+    """str.splitlines(keepends=True) restricted to CRLF, LF and bare CR."""
+    return _LINE_WITH_EOL_RE.findall(text)
+
+
+def split_lines(text: str) -> list[str]:
+    """str.splitlines() restricted to CRLF, LF and bare CR (terminators removed)."""
+    return [
+        ln[:-2] if ln.endswith("\r\n") else ln[:-1] if ln.endswith(("\n", "\r")) else ln
+        for ln in split_lines_keepends(text)
+    ]
+
+
 def mask_string_spans(text: str, mask: str = "\x00") -> str:
     """A SAME-LENGTH copy of *text* with every character inside a string
     literal replaced by *mask* (NUL by default). Line terminators are never

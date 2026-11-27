@@ -50,6 +50,7 @@ import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from ..split_join import split_lines, split_lines_keepends
 from .ast_utils import (
     _qualified_symbol_names,
     _resolve_symbol,
@@ -385,7 +386,7 @@ def _scan_file_named_imports(
             content = path.read_text(encoding="utf-8", errors="replace")
         except OSError:
             continue
-        for i, line in enumerate(content.splitlines(), start=1):
+        for i, line in enumerate(split_lines(content), start=1):
             stripped = line.strip()
             if not _is_import_line_for(family, stripped):
                 continue
@@ -1713,7 +1714,7 @@ def _extract_span(
     # own write-back (via _atomic_write on `remaining`) restores its BOM
     # unconditionally, independent of which symbol was removed.
     original = original.removeprefix("﻿")
-    lines = original.splitlines(keepends=True)
+    lines = split_lines_keepends(original)
     total = len(lines)
 
     ast_nodes = get_ast_map(file_path, total)
@@ -1751,7 +1752,7 @@ def _insert_into_destination(
     from ..split_join import detect_line_ending, normalize_line_endings
 
     dst_text = to_path.read_bytes().decode("utf-8", errors="replace")
-    dst_lines = dst_text.splitlines(keepends=True)
+    dst_lines = split_lines_keepends(dst_text)
     total = len(dst_lines)
 
     # The moved block carries its SOURCE file's line endings; normalize it
@@ -1759,7 +1760,7 @@ def _insert_into_destination(
     # does not become a mixed-ending seam. Untouched destination lines
     # (prefix/suffix) are never touched here.
     line_ending = detect_line_ending(dst_text)
-    extracted = normalize_line_endings("".join(extracted), line_ending).splitlines(keepends=True)
+    extracted = split_lines_keepends(normalize_line_endings("".join(extracted), line_ending))
 
     if after is None:
         prefix = dst_lines
@@ -1868,7 +1869,7 @@ def move_to_file(
 
     # --- Conflict check: symbol already defined in destination -----------
     dst_lines_total = len(
-        to_path.read_text(encoding="utf-8", errors="replace").splitlines()
+        split_lines(to_path.read_text(encoding="utf-8", errors="replace"))
     )
     dst_ast = get_ast_map(str(to_path), dst_lines_total)
     if _resolve_symbol(symbol, dst_ast) is not None:
@@ -1945,7 +1946,7 @@ def move_to_file(
         except OSError:
             skipped.append({"file": file_str, "reason": "read error"})
             continue
-        content_lines = content.splitlines(keepends=True)
+        content_lines = split_lines_keepends(content)
 
         # Unique line numbers. A single import line may be emitted more
         # than once (e.g. definition + reference in older tldr versions).

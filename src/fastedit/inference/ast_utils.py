@@ -12,6 +12,8 @@ import subprocess
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
+from ..split_join import split_lines
+
 
 @dataclass
 class ASTNode:
@@ -259,7 +261,7 @@ def get_ast_map_from_source(
             end = _line_end(node)
             if format_spec.trim_trailing_blank_lines:
                 if trim_lines is None:
-                    trim_lines = source_code.splitlines()
+                    trim_lines = split_lines(source_code)
                 while end > start and not trim_lines[end - 1].strip():
                     end -= 1
             _add(

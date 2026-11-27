@@ -10,6 +10,8 @@ import contextlib
 import re
 from pathlib import Path
 
+from ..split_join import split_lines_keepends
+
 # Tree-sitter node types that represent literal text (not code).
 # Matches in these ranges are skipped during rename to avoid
 # renaming inside strings, comments, and docstrings.
@@ -367,8 +369,9 @@ def _apply_refs_to_content(
     if not refs:
         return content, 0
 
-    # Split preserving line endings. splitlines(keepends=True) round-trips.
-    lines = content.splitlines(keepends=True)
+    # Split preserving line endings. split_lines_keepends round-trips and counts
+    # lines like tldr references do (LF/CR/CRLF only, issue 36).
+    lines = split_lines_keepends(content)
     # Dedupe refs by (line, column) — tldr sometimes emits both a
     # 'definition' and a usage-kind row at the same position.
     seen: set[tuple[int, int]] = set()

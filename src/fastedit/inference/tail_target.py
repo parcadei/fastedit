@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from ..data_gen.ast_analyzer import validate_parse
+from ..split_join import split_lines
 from .ast_utils import get_ast_map_from_source
 
 
@@ -29,7 +30,7 @@ def locate_valid_tail(
     if not 1 <= first_line <= len(snippet_lines):
         return None
     header = snippet_lines[first_line - 1]
-    original_lines = original.splitlines()
+    original_lines = split_lines(original)
     matches = [i for i, line in enumerate(original_lines) if line == header]
     if len(matches) != 1:
         return None

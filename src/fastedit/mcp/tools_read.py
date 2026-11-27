@@ -8,6 +8,7 @@ import subprocess
 from pathlib import Path
 
 from ..io_utils import UnsupportedEncodingError, read_source
+from ..split_join import split_lines_keepends
 from .server import mcp
 
 
@@ -242,8 +243,8 @@ def fast_diff(file_path: str, base: str = "last") -> str:
         return f"No changes detected in {file_path}."
 
     diff = difflib.unified_diff(
-        original.splitlines(keepends=True),
-        current.splitlines(keepends=True),
+        split_lines_keepends(original),
+        split_lines_keepends(current),
         fromfile=f"a/{path.name}",
         tofile=f"b/{path.name}",
     )

@@ -12,6 +12,7 @@ from ..file_lock import edit_lock_or_refusal
 from ..inference.chunked_merge import delete_symbol, move_symbol
 from ..inference.rename import do_rename_ast
 from ..io_utils import UnsupportedEncodingError, read_source
+from ..split_join import split_lines_keepends
 from .server import ConcurrentModificationError, _atomic_write, mcp
 
 _CONCURRENT_REFUSAL = (
@@ -302,8 +303,8 @@ async def fast_rename(file_path: str, old_name: str, new_name: str, dry_run: boo
             return error
 
         diff = difflib.unified_diff(
-            original.splitlines(keepends=True),
-            renamed.splitlines(keepends=True),
+            split_lines_keepends(original),
+            split_lines_keepends(renamed),
             fromfile=f"a/{path.name}",
             tofile=f"b/{path.name}",
         )
@@ -462,8 +463,8 @@ async def fast_undo(file_path: str) -> str:
         # Display-only diff, capped (see _UNDO_DIFF_LINE_BUDGET): the
         # restore above is byte-exact at any size; only the embedded diff
         # is size-gated.
-        current_lines = current.splitlines(keepends=True)
-        backup_lines = backup_content.splitlines(keepends=True)
+        current_lines = split_lines_keepends(current)
+        backup_lines = split_lines_keepends(backup_content)
         if max(len(current_lines), len(backup_lines)) > _UNDO_DIFF_LINE_BUDGET:
             return (
                 f"Reverted {file_path} to previous state. "

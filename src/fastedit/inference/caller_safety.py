@@ -18,6 +18,8 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+from ..split_join import split_lines_keepends
+
 # Project-root markers, in priority order. First hit wins when walking up
 # from the file being edited.
 _PROJECT_ROOT_MARKERS = (".git", "pyproject.toml", "package.json")
@@ -401,7 +403,7 @@ def _extract_signature_from_source(
     parameter lists are handled naturally: paren depth stays > 0 across
     newlines, preventing the EOL stop from firing early.
     """
-    lines = source.splitlines(keepends=True)
+    lines = split_lines_keepends(source)
     start_idx = line_start_1 - 1
     if start_idx < 0 or start_idx >= len(lines):
         return None
@@ -525,6 +527,7 @@ def signature_changed(
     new_sig = _get_signature_text(new_code, symbol, language)
     if old_sig is None or new_sig is None:
         return False
+    # ubs:ignore -- compares two source-code function signatures, not a secret or token
     return old_sig != new_sig
 
 

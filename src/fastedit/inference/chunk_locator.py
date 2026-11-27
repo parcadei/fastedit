@@ -14,7 +14,7 @@ declares where the edit goes, so the only safe behavior is to refuse.
 
 from __future__ import annotations
 
-from ..split_join import normalize_bare_cr_for_ast
+from ..split_join import normalize_bare_cr_for_ast, split_lines
 from .ast_utils import (
     ASTNode,
     ChunkRegion,
@@ -344,7 +344,7 @@ def locate_chunks(
     Returns:
         List of ChunkRegion(s) to extract and merge.
     """
-    original_lines = original_code.splitlines()
+    original_lines = split_lines(original_code)
     total_lines = len(original_lines)
 
     # B26: parse the IN-MEMORY `original_code`, not the disk-cached tldr map.

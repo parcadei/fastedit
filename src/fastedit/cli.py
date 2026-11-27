@@ -42,6 +42,7 @@ from pathlib import Path
 
 from .cli_help import EPILOG
 from .file_lock import FileLockedError, acquire_edit_lock
+from .split_join import split_lines, split_lines_keepends
 
 # ---------------------------------------------------------------------------
 # Backend helpers (for model-using subcommands: edit, batch-edit, multi-edit)
@@ -760,7 +761,7 @@ def _try_deterministic_replace(path, original_code, original_lines, snippet, rep
             )
             return None
         edited = normalize_line_endings(edited, line_ending)
-        edited_lines = edited.splitlines(keepends=True)
+        edited_lines = split_lines_keepends(edited)
         if edited_lines and not edited_lines[-1].endswith(("\n", "\r")):
             edited_lines[-1] += line_ending
         result_lines = list(original_lines)
@@ -957,7 +958,7 @@ def _try_deterministic_replace(path, original_code, original_lines, snippet, rep
                 file=sys.stderr,
             )
     result_lines = list(original_lines)
-    result_lines[func_start:func_end] = snippet_text.splitlines(keepends=True)
+    result_lines[func_start:func_end] = split_lines_keepends(snippet_text)
     merged = "".join(result_lines)
     # Step 14 (B31): same funnel as the text-match branch above — whether
     # the edited file ends with a terminator is decided by the ORIGINAL's
@@ -1140,11 +1141,11 @@ def _report_dropped_pre_symbol_lines(
     target = _resolve_symbol(replace_sym, ast_nodes or [])
     if target is None:
         return
-    span = original_code.splitlines()[target.line_start - 1:target.line_end]
+    span = split_lines(original_code)[target.line_start - 1:target.line_end]
     bare_name = re.split(r"[.:#/\\]+", target.name)[-1]
     name_idx = next((i for i, ln in enumerate(span) if bare_name in ln), 0)
-    original_counts = Counter(ln.strip() for ln in original_code.splitlines())
-    merged_counts = Counter(ln.strip() for ln in merged_code.splitlines())
+    original_counts = Counter(ln.strip() for ln in split_lines(original_code))
+    merged_counts = Counter(ln.strip() for ln in split_lines(merged_code))
     dropped: list[str] = []
     for ln in span[:name_idx]:
         text = ln.strip()
@@ -1861,7 +1862,8 @@ def _cmd_edit_locked(args):
         print(f"Error: {e}", file=sys.stderr)
         sys.exit(1)
     language = detect_language(path)
-    original_lines = original_code.splitlines(keepends=True)
+    # Issue 36: line-addressed view of the file, LF/CR/CRLF only (see split_join).
+    original_lines = split_lines_keepends(original_code)
 
     replace_sym = args.replace or None
     after_sym = args.after or None
@@ -2785,8 +2787,8 @@ def _cmd_rename_locked(args):
     skip_note = f" (skipped {skipped} in strings/comments)" if skipped else ""
 
     diff = difflib.unified_diff(
-        original.splitlines(keepends=True),
-        renamed.splitlines(keepends=True),
+        split_lines_keepends(original),
+        split_lines_keepends(renamed),
         fromfile=f"a/{path.name}",
         tofile=f"b/{path.name}",
     )
@@ -3354,8 +3356,8 @@ def cmd_diff(args):
         return
 
     diff = difflib.unified_diff(
-        backup_content.splitlines(keepends=True),
-        current.splitlines(keepends=True),
+        split_lines_keepends(backup_content),
+        split_lines_keepends(current),
         fromfile=f"a/{path.name}",
         tofile=f"b/{path.name}",
     )
@@ -3411,8 +3413,8 @@ def _cmd_undo_locked(args):
     backup_text = _decode_for_display(backup_bytes, display_encoding)
 
     diff = difflib.unified_diff(
-        current.splitlines(keepends=True),
-        backup_text.splitlines(keepends=True),
+        split_lines_keepends(current),
+        split_lines_keepends(backup_text),
         fromfile=f"a/{path.name}",
         tofile=f"b/{path.name}",
     )

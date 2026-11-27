@@ -9,6 +9,7 @@ from pathlib import Path
 from ..file_lock import acquire_edit_lock
 from ..mcp.backup import BackupStore, _atomic_write
 from ..resource_hub import acquire_heavy_slot_for_path
+from ..split_join import split_lines_keepends
 from ..stream_commit import commit_insertion
 from .append_plan import BoundaryEditPlan, plan_boundary_file
 from .boundary_model import model_worker
@@ -170,7 +171,9 @@ def _payload_lines(payload: str) -> int:
     """Lines the caller asked to add; separators and placement padding are not counted."""
     # Counted on the payload itself: the inserted bytes also carry the separator that ends an
     # unterminated last line, a JSON comma, or the blank line before a Python main guard.
-    return payload.count("\n") + (1 if payload and not payload.endswith("\n") else 0)
+    # Issue 36: counted with the shared splitter (CRLF, LF and bare CR end a line; U+2028 and
+    # the other separators are content), the same line model every other line-addressed view uses.
+    return len(split_lines_keepends(payload))
 
 
 def edit_boundary(path, payload, operation, placement: str | None = None, after_prologue=False):

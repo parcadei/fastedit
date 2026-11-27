@@ -1315,8 +1315,11 @@ def _colon_suite_opener_violations(source: str) -> list[tuple[int, int, str]]:
     import io
     import tokenize
 
+    from ..split_join import split_lines_keepends
+
     line_starts = [0]
-    for line in source.splitlines(keepends=True):
+    # Issue 36: tokenize rows count LF only, so the offsets use the same line model.
+    for line in split_lines_keepends(source):
         line_starts.append(line_starts[-1] + len(line))
 
     def _byte_offset(row: int, col: int) -> int:

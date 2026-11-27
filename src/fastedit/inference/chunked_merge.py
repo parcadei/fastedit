@@ -22,6 +22,8 @@ from ..split_join import (
     detect_line_ending,
     mask_string_spans,
     normalize_line_endings,
+    split_lines,
+    split_lines_keepends,
 )
 from ..text_heuristics import (
     TOLERANCE_MODEL_PROSE,
@@ -2983,7 +2985,7 @@ def _merge_preserve_siblings(
 
     _log = logging.getLogger("fastedit.chunked_merge")
 
-    original_lines = original_code.splitlines(keepends=True)
+    original_lines = split_lines_keepends(original_code)
     total_lines = len(original_lines)
 
     # The file's own prevailing ending must win over the snippet's --
@@ -3368,7 +3370,7 @@ def chunked_merge(
             language=language,
         )
 
-    original_lines = original_code.splitlines(keepends=True)
+    original_lines = split_lines_keepends(original_code)
     total_lines = len(original_lines)
 
     import logging
@@ -3700,7 +3702,7 @@ def chunked_merge(
             if edited is not None and _deterministic_result_is_faithful(
                 original_func, edited, snippet, prepend_signature_lines,
             ):
-                edited_lines = edited.splitlines(keepends=True)
+                edited_lines = split_lines_keepends(edited)
                 result_lines = list(original_lines)
                 result_lines[func_start:func_end] = edited_lines
                 merged = "".join(result_lines)
@@ -3968,7 +3970,7 @@ def chunked_merge(
     if chunks and all(_TEXT_ANCHOR_TAG in c.matched_nodes for c in chunks):
         text_window_snippets = _text_window_snippets(
             snippet, [(c.start_line, c.end_line) for c in chunks],
-            original_code.splitlines(),
+            split_lines(original_code),
         )
     is_text_anchor_edit = text_window_snippets is not None
 
@@ -4353,7 +4355,7 @@ def chunked_merge(
         # _normalize_merged_eol at the return below (B31: the file's
         # trailing-newline state comes from the original, never from this
         # separator).
-        merged_chunk_lines = merged_chunk_code.splitlines(keepends=True)
+        merged_chunk_lines = split_lines_keepends(merged_chunk_code)
         if merged_chunk_lines and not merged_chunk_lines[-1].endswith(("\n", "\r")):
             merged_chunk_lines[-1] += line_ending
 
