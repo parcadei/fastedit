@@ -61,6 +61,7 @@ from .markers import (
     _CANONICAL_SLASH_MARKER,
     _EXACT_SHORT_MARKERS,
     is_marker_line,
+    mask_inline_spans,
     normalize_markers,
 )
 
@@ -159,6 +160,7 @@ def _marker_snippet_placement_refusal(original_func: str, snippet: str) -> str:
 def snippet_has_keep_marker(
     snippet: str,
     original_func: str | None = None,
+    language: str | None = None,
 ) -> bool:
     """True when a snippet contains a line that IS a keep-marker.
 
@@ -211,6 +213,16 @@ def snippet_has_keep_marker(
     a multi-line string is still treated as a marker, because seeing that needs
     a real parser. That is the LOUD direction -- it refuses a valid snippet
     rather than losing code -- and it is far rarer than the cases above.
+
+    Issue 28: *language* (as ``detect_language`` names it) may declare
+    inline-span delimiters in ``markers.INLINE_SPAN_DELIMITERS`` (the Markdown
+    backtick). A span opened and closed on one line is blanked before the
+    mid-line scan, so prose that quotes a marker in inline code is content.
+    Every comment opener stays active in every language: authors write a
+    ``//`` marker whatever the language, so a fenced code line with a marker
+    after code still refuses. Two accepted limits: a marker mentioned in bare
+    prose, with no backticks, still refuses (loud), and a real marker written
+    inside a paired span passes as content.
     """
 
     def apostrophe_partner(line: str, start: int) -> int:
@@ -278,10 +290,14 @@ def snippet_has_keep_marker(
             return True
         if line.strip() in _EXACT_SHORT_MARKERS:
             return True
-        start = comment_start(line)
+        # Issue 28: paired inline spans of the snippet language (Markdown inline
+        # code) are blanked first, so a marker quoted in one is content. The
+        # whole-line checks above ran on the original line.
+        scanned = mask_inline_spans(line, language)
+        start = comment_start(scanned)
         if start == -1:
             continue
-        comment = line[start:]
+        comment = scanned[start:]
         if _CANONICAL_HASH_MARKER in comment or _CANONICAL_SLASH_MARKER in comment:
             return True
     return False

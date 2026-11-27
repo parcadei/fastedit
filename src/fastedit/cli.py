@@ -810,7 +810,7 @@ def _try_deterministic_replace(path, original_code, original_lines, snippet, rep
     # named replace_sym"; that is filed separately. Refuse loudly meanwhile --
     # returning None would route to a merge backend that may not be installed and
     # surface as a bare ModuleNotFoundError, which tells the user nothing.
-    if snippet_has_keep_marker(snippet, original_func):
+    if snippet_has_keep_marker(snippet, original_func, language):
         # Issue #12: the old message claimed "no anchor line matched the
         # original body" even when the anchor EXISTS but is repeated across
         # the symbol (ambiguous). Diagnose the actual decline and spell out

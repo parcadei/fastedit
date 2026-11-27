@@ -87,6 +87,42 @@ _LONG_HTML_RE = re.compile(r"^<!--\s*\.\.\..*existing.*\.\.\.\s*-->")
 # bare substrings misclassify real code.
 _EXACT_SHORT_MARKERS = ("#...", "//...", "…", "#…", "//…")
 
+# Issue 28: inline-span delimiters per language, keyed by the names
+# detect_language returns. A span opened and closed by the same delimiter on
+# one line is quoted text: Markdown usage docs quote the keep-marker in inline
+# code, and the mid-line scan of snippet_has_keep_marker read it as a comment.
+# Only paired spans are exempt. Every comment opener stays active in every
+# language, because snippet authors write a "//" marker whatever the language,
+# and a missed marker splices a partial snippet and deletes code silently.
+INLINE_SPAN_DELIMITERS: dict[str, tuple[str, ...]] = {
+    "markdown": ("`",),
+}
+
+
+def mask_inline_spans(line: str, language: str | None) -> str:
+    """*line* with every paired inline span of *language* blanked (issue 28).
+
+    A span runs from a delimiter to the next same delimiter on the line; it
+    becomes spaces, delimiters included, so every index keeps its place. An
+    unpaired delimiter stays and the text after it is still scanned, which is
+    the loud side. No language, or one without delimiters, returns *line*.
+    """
+    for delim in INLINE_SPAN_DELIMITERS.get(language or "", ()):
+        pieces: list[str] = []
+        i = 0
+        while (start := line.find(delim, i)) != -1:
+            end = line.find(delim, start + len(delim))
+            if end == -1:
+                break
+            stop = end + len(delim)
+            pieces.append(line[i:start])
+            pieces.append(" " * (stop - start))
+            i = stop
+        pieces.append(line[i:])
+        line = "".join(pieces)
+    return line
+
+
 # Long-form marker line regex (moved verbatim from snippet_analysis so
 # every marker constant lives in one module; snippet_analysis imports it
 # back, keeping ``snippet_analysis._MARKER_RE`` importable).
