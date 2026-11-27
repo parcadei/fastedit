@@ -320,8 +320,22 @@ def _read_dash_stdin(
     return data
 
 
+def _read_text_arg_file(path: Path, keep_line_endings: bool) -> str:
+    """Read the file a text argument names (``@path`` or an auto-read path).
+
+    Issue 38: ``Path.read_text`` applies universal newlines, so CRLF and a
+    bare CR became LF and ``create --content @file`` lost them, while
+    ``--content-file`` kept the bytes. *keep_line_endings* decodes the raw
+    bytes instead. Both reads raise the same OSError and UnicodeDecodeError,
+    which the callers already handle.
+    """
+    if keep_line_endings:
+        return path.read_bytes().decode("utf-8")
+    return path.read_text(encoding="utf-8")
+
+
 def _resolve_text_arg_with_origin(
-    raw: str, flag_label: str, literal: bool,
+    raw: str, flag_label: str, literal: bool, keep_line_endings: bool = False,
 ) -> tuple[str, bool]:
     """Resolve a --snippet / --content text with @file syntax (issue #7).
 
@@ -347,6 +361,11 @@ def _resolve_text_arg_with_origin(
     Returns ``(text, from_file)``: *from_file* is True when the text was read
     from a file (``@path`` or an auto-read path) and False when *raw* itself
     is the text. Issue 37: ``create`` adds a final newline only to the latter.
+
+    *keep_line_endings* (issue 38) reads a named file as its bytes decoded
+    from UTF-8, so CRLF and bare CR endings survive; ``create`` sets it.
+    Edit snippets keep the universal-newline read, because the hermetic line
+    primitives split a snippet on the line ending of the TARGET file.
     """
     # Issue 35: the literal check MUST come before the @path form. It used
     # to sit after it, so `--snippet-is-literal --snippet "@pytest.mark.x..."`
@@ -358,7 +377,7 @@ def _resolve_text_arg_with_origin(
     if raw.startswith("@") and len(raw) > 1:
         at_path = Path(raw[1:])
         try:
-            return at_path.read_text(encoding="utf-8"), True
+            return _read_text_arg_file(at_path, keep_line_endings), True
         except FileNotFoundError:
             print(f"Error: {flag_label} @{at_path}: file not found", file=sys.stderr)
             sys.exit(1)
@@ -386,12 +405,11 @@ def _resolve_text_arg_with_origin(
             is_file = False
         if is_file:
             try:
-                text = candidate.read_text(encoding="utf-8")
+                text = _read_text_arg_file(candidate, keep_line_endings)
             except (OSError, UnicodeDecodeError):
                 return raw, False  # undecodable/unreadable guess: keep the literal text
-            line_count = text.count("\n") + (
-                1 if text and not text.endswith("\n") else 0
-            )
+            # Issue 38: counted with the shared splitter (CR, CRLF and LF lines).
+            line_count = len(split_lines_keepends(text))
             print(
                 f"note: {flag_label} resolved to an existing file "
                 f"({raw}, {line_count} lines); pass {flag_label}-is-literal "
@@ -3015,8 +3033,10 @@ def cmd_create(args):
         if args.content == "-":
             content_text, inline = _read_dash_stdin("--content"), False
         else:
+            # Issue 38: a named file is written with its own line endings.
             content_text, from_file = _resolve_text_arg_with_origin(
                 args.content, "--content", getattr(args, "content_is_literal", False),
+                keep_line_endings=True,
             )
             inline = not from_file
         # Issue 37: inline --content text gets ONE final line terminator when it
@@ -3063,7 +3083,9 @@ def cmd_create(args):
 
     backups = BackupStore()
     _atomic_write(path, content, backups=backups)
-    total_lines = content.count("\n") + (1 if content and not content.endswith("\n") else 0)
+    # Issue 38: content read from a file keeps bare-CR endings now, and
+    # counting LF alone reported such a file as one line.
+    total_lines = len(split_lines_keepends(content))
     print(f"Created {args.file} ({total_lines} lines).")
 
     _report_symbols_after_write(args.file, content, total_lines)

@@ -294,7 +294,7 @@ COMMANDS: tuple[Command, ...] = (
                 (
                     "Refuses to overwrite an existing file (--force), refuses missing parents",
                     "(--parents), refuses binary content. With neither content flag, reads stdin.",
-                    "Inline --content gets one final newline if missing; file or stdin content gets none.",
+                    "Inline --content gets one final newline if missing; file or stdin content gets none and keeps its line endings.",
                 ),
             ),
             Example(
