@@ -1,10 +1,10 @@
 ---
 trdd-id: P4BE984E
 title: Issue 25 append and prepend place content hermetically with normalized separator and whitespace
-column: todo
+column: human_review
 status: tasked
 created: 2026-11-27T08:12:02+0100
-updated: 2026-11-27T09:10:56+0100
+updated: 2026-11-27T09:25:23+0100
 current-owner: main-agent@fastedit
 created-by: main-agent@fastedit
 task-type: feature
@@ -15,6 +15,7 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@fastedit
 approval-datetime: 2026-11-27T08:12:02+0100
+implementation-commits: [336a810]
 ---
 
 # Issue 25 append and prepend place content hermetically with normalized separator and whitespace
@@ -35,10 +36,10 @@ Fence gate: whole-file and format-declared (`lang_attributes` trait `md_fence_un
 YAML/TOML enclosing-block indentation inference and JSON key/value vs element signalling stay as the planner implements them today; no model placement is added.
 
 ## Acceptance
-- [ ] `printf "# Notes\n\n- one\n" > probe.md; fastedit append probe.md --content "- two"` gives `# Notes\n\n- one\n- two\n`, exit 0, 0 model tokens.
+- [x] `printf "# Notes\n\n- one\n" > probe.md; fastedit append probe.md --content "- two"` gives `# Notes\n\n- one\n- two\n`, exit 0, 0 model tokens.
 - [ ] `fastedit undo probe.md` restores the original bytes; `fastedit diff` shows only the added line.
-- [ ] append/prepend need no installed model.
-- [ ] Tests added for the hermetic path; existing append_plan/boundary tests pass.
+- [x] append/prepend need no installed model.
+- [x] Tests added for the hermetic path; existing append_plan/boundary tests pass.
 
 ## Approval log
 

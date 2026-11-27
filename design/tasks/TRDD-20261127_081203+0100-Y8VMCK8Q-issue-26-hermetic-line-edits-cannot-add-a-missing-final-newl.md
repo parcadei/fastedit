@@ -1,10 +1,10 @@
 ---
 trdd-id: Y8VMCK8Q
 title: Issue 26 hermetic line edits cannot add a missing final newline
-column: todo
+column: human_review
 status: tasked
 created: 2026-11-27T08:12:03+0100
-updated: 2026-11-27T09:10:52+0100
+updated: 2026-11-27T09:27:25+0100
 current-owner: main-agent@fastedit
 created-by: main-agent@fastedit
 task-type: bugfix
@@ -15,6 +15,7 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@fastedit
 approval-datetime: 2026-11-27T08:12:03+0100
+implementation-commits: [34bcc2c]
 ---
 
 # Issue 26 hermetic line edits cannot add a missing final newline
@@ -33,9 +34,9 @@ Not covered: symbol and heading `--replace` (the anchored SKILL.md case of the i
 Clarification: when the snippet becomes the end of the file and ends with a terminator, the file ends exactly as the snippet ends, its trailing blank lines included (`x\n}` with `--lines 2:2` and snippet `}\n\n` gives `x\n}\n\n`).
 
 ## Acceptance
-- [ ] The issue reproducer ends with `\n`, exit 0.
-- [ ] `--lines 2:2 --snippet "line two"` (no terminator) on the same file keeps it unterminated.
-- [ ] Tests pinning B31 for the model path still pass.
+- [x] The issue reproducer ends with `\n`, exit 0.
+- [x] `--lines 2:2 --snippet "line two"` (no terminator) on the same file keeps it unterminated.
+- [x] Tests pinning B31 for the model path still pass.
 
 ## Approval log
 

@@ -1,10 +1,10 @@
 ---
 trdd-id: 1B7BDTDT
 title: Issue 31 append fails for a 2 KB payload and the timeout message names no limit
-column: todo
+column: human_review
 status: tasked
 created: 2026-11-27T08:12:07+0100
-updated: 2026-11-27T08:12:07+0100
+updated: 2026-11-27T09:26:09+0100
 current-owner: main-agent@fastedit
 created-by: main-agent@fastedit
 task-type: bugfix
@@ -15,6 +15,7 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@fastedit
 approval-datetime: 2026-11-27T08:12:07+0100
+implementation-commits: [336a810]
 ---
 
 # Issue 31 append fails for a 2 KB payload and the timeout message names no limit
@@ -31,8 +32,8 @@ A ~2 KB, long-line payload on a fence-free Markdown file fails: `missing payload
 Hermetic placement removes the worker, so `--timeout`, `--max-attempts`, `--model-path`, `--cache-dir` do nothing for append/prepend and are removed (no legacy flags). `--as-last-member` and `--after-prologue` get help text naming the supported formats.
 
 ## Acceptance
-- [ ] The synthetic reproducer of the issue (seed 7) succeeds, the payload lands after the last line byte for byte (trailing whitespace of added lines stripped).
-- [ ] `fastedit append --help` documents every remaining flag.
+- [x] The synthetic reproducer of the issue (seed 7) succeeds, the payload lands after the last line byte for byte (trailing whitespace of added lines stripped).
+- [x] `fastedit append --help` documents every remaining flag.
 
 ## Approval log
 

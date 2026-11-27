@@ -1,10 +1,10 @@
 ---
 trdd-id: K5AJZ4LV
 title: Issue 32 edit lines mode ignores blank lines at range edges and snippet end
-column: todo
+column: human_review
 status: tasked
 created: 2026-11-27T08:12:08+0100
-updated: 2026-11-27T08:12:08+0100
+updated: 2026-11-27T09:26:56+0100
 current-owner: main-agent@fastedit
 created-by: main-agent@fastedit
 task-type: bugfix
@@ -15,6 +15,7 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@fastedit
 approval-datetime: 2026-11-27T08:12:08+0100
+implementation-commits: [34bcc2c]
 ---
 
 # Issue 32 edit lines mode ignores blank lines at range edges and snippet end
@@ -31,8 +32,8 @@ Source: https://github.com/Emasoft/fastedit/issues/32
 Indent = leading spaces/tabs only. Strip exactly one final terminator from the snippet. Success messages report what was written.
 
 ## Acceptance
-- [ ] R1 gives `# T\n\nNote line\nnext\n`; R2 gives `# T\n\nNote line X\nnext\n`; R3 gives `x\n}\n\ny\n`.
-- [ ] `--insert-after "}" --snippet "new\n\n"` inserts `new` and one blank line.
+- [x] R1 gives `# T\n\nNote line\nnext\n`; R2 gives `# T\n\nNote line X\nnext\n`; R3 gives `x\n}\n\ny\n`.
+- [x] `--insert-after "}" --snippet "new\n\n"` inserts `new` and one blank line.
 
 ## Approval log
 

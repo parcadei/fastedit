@@ -1,10 +1,10 @@
 ---
 trdd-id: 3WYFHB0K
 title: Issue 34 replace keeps the old line beside the changed one
-column: todo
+column: human_review
 status: tasked
 created: 2026-11-27T08:12:10+0100
-updated: 2026-11-27T09:10:54+0100
+updated: 2026-11-27T09:26:19+0100
 current-owner: main-agent@fastedit
 created-by: main-agent@fastedit
 task-type: bugfix
@@ -15,6 +15,7 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@fastedit
 approval-datetime: 2026-11-27T08:12:10+0100
+implementation-commits: [6915981]
 ---
 
 # Issue 34 replace keeps the old line beside the changed one
@@ -31,7 +32,7 @@ Source: https://github.com/Emasoft/fastedit/issues/34
 Encode the five variants of the issue as one parametrized test first, trace the path that writes the duplicate, fix the root cause. Candidate gate: a marker-free snippet that restates the whole definition must produce a span equal to the snippet (modulo indentation); otherwise refuse.
 
 ## Acceptance
-- [ ] All five variants give the intended function (old line replaced, comment added), or refuse with exit 1; none writes a duplicate.
+- [x] All five variants give the intended function (old line replaced, comment added), or refuse with exit 1; none writes a duplicate.
 
 ## Approval log
 

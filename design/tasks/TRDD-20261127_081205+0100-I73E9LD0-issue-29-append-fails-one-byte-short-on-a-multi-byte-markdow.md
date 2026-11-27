@@ -1,10 +1,10 @@
 ---
 trdd-id: I73E9LD0
 title: Issue 29 append fails one byte short on a multi-byte Markdown list
-column: todo
+column: human_review
 status: tasked
 created: 2026-11-27T08:12:05+0100
-updated: 2026-11-27T08:12:05+0100
+updated: 2026-11-27T09:25:40+0100
 current-owner: main-agent@fastedit
 created-by: main-agent@fastedit
 task-type: bugfix
@@ -15,6 +15,7 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@fastedit
 approval-datetime: 2026-11-27T08:12:05+0100
+implementation-commits: [336a810]
 ---
 
 # Issue 29 append fails one byte short on a multi-byte Markdown list
@@ -28,8 +29,8 @@ Source: https://github.com/Emasoft/fastedit/issues/29
 ✓ VERIFIED (code read): the model must retype the bounded context plus the payload byte for byte, and `validate_insertion` rejects any difference. The 1-byte shortfall is the model dropping a byte. ? INFERRED: which byte (multi-byte character or final newline) was not measured. Fixed by the hermetic placement of the issue-25 card.
 
 ## Acceptance
-- [ ] The masked `synth.md` from the issue (saved copy) plus `fastedit append synth.md --content "- [X](x.md) — y"` exits 0 and the file equals the original plus that line and a newline.
-- [ ] Regression test with a multi-byte list file.
+- [x] The masked `synth.md` from the issue (saved copy) plus `fastedit append synth.md --content "- [X](x.md) — y"` exits 0 and the file equals the original plus that line and a newline.
+- [x] Regression test with a multi-byte list file.
 
 ## Approval log
 
