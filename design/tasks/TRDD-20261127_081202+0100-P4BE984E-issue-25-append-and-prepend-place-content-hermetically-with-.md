@@ -4,7 +4,7 @@ title: Issue 25 append and prepend place content hermetically with normalized se
 column: human_review
 status: tasked
 created: 2026-11-27T08:12:02+0100
-updated: 2026-11-28T20:08:15+0100
+updated: 2026-11-28T20:10:02+0100
 current-owner: main-agent@fastedit
 created-by: main-agent@fastedit
 task-type: feature
@@ -20,8 +20,8 @@ implementation-commits: [336a810, 92d0e4c]
 
 # Issue 25 append and prepend place content hermetically with normalized separator and whitespace
 
-## ⏵ STATE — READ THIS FIRST ON RESUME (authoritative; supersedes the body) — 2026-11-27
-NEXT ACTION: none for the agent. The hermetic append/prepend path is implemented and verified (see Acceptance and Evidence below); the card waits in human_review for the owner, who also closes issue 25.
+## ⏵ STATE — READ THIS FIRST ON RESUME (authoritative; supersedes the body) — 2026-11-28
+NEXT ACTION: none for the agent; the card waits in human_review for the owner. The `append` and `prepend` commands are hermetic: implemented in 336a810, tests hardened in 92d0e4c, verified per Acceptance and Evidence below. The same fix covers issues 29, 30 and 31 (TRDD-I73E9LD0, TRDD-UR91DEJL, TRDD-1B7BDTDT). Not covered: batch-job append and prepend still go through the model echo step (TRDD-2DHO00TW, backburner).
 
 Source: https://github.com/Emasoft/fastedit/issues/25 (feature request plus owner correction comment).
 
