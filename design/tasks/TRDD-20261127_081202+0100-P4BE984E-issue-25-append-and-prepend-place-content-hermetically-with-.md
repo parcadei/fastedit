@@ -4,7 +4,7 @@ title: Issue 25 append and prepend place content hermetically with normalized se
 column: human_review
 status: tasked
 created: 2026-11-27T08:12:02+0100
-updated: 2026-11-27T09:25:23+0100
+updated: 2026-11-28T18:39:06+0100
 current-owner: main-agent@fastedit
 created-by: main-agent@fastedit
 task-type: feature
@@ -37,10 +37,14 @@ YAML/TOML enclosing-block indentation inference and JSON key/value vs element si
 
 ## Acceptance
 - [x] `printf "# Notes\n\n- one\n" > probe.md; fastedit append probe.md --content "- two"` gives `# Notes\n\n- one\n- two\n`, exit 0, 0 model tokens.
-- [ ] `fastedit undo probe.md` restores the original bytes; `fastedit diff` shows only the added line.
+- [x] `fastedit undo probe.md` restores the original bytes; `fastedit diff` shows only the added line.
 - [x] append/prepend need no installed model.
 - [x] Tests added for the hermetic path; existing append_plan/boundary tests pass.
 
 ## Approval log
 
 - 2026-11-27T08:12:02+0100 — MANDATE issued by main-agent@fastedit (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+
+## Evidence
+
+- 2026-11-28: on a scratch copy of the acceptance probe (`# Notes\n\n- one\n`), `fastedit append probe.md --content "- two"` exited 0 with 0 tokens; `fastedit diff` showed only `+- two`; `fastedit undo` exited 0 and `cmp` against the saved original matched byte for byte.
