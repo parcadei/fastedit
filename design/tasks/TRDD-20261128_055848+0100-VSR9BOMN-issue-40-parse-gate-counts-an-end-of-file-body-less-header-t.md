@@ -4,7 +4,7 @@ title: issue 40 parse gate counts an end-of-file body-less header twice
 column: human_review
 status: tasked
 created: 2026-11-28T05:58:48+0100
-updated: 2026-11-28T06:15:24+0100
+updated: 2026-11-28T06:29:59+0100
 current-owner: main-agent@fastedit
 created-by: main-agent@fastedit
 task-type: bugfix
@@ -15,7 +15,7 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@fastedit
 approval-datetime: 2026-11-28T05:58:48+0100
-implementation-commits: [073c291]
+implementation-commits: [073c291, 905d371, 278f85d]
 ---
 
 # issue 40 parse gate counts an end-of-file body-less header twice
