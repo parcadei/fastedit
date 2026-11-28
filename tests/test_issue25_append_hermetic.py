@@ -35,6 +35,19 @@ def _no_model(monkeypatch):
     monkeypatch.setattr("fastedit.inference.boundary_edit.supervised_call", forbidden)
 
 
+@pytest.fixture(autouse=True)
+def _isolated_cwd(tmp_path, monkeypatch):
+    """Run every test from its own empty directory.
+
+    A --content value that names an existing file is auto-read from that
+    file (the documented path form), so a stray file named "x" in the
+    caller's working directory silently replaced the payload "x" and failed
+    three cases when the suite ran from /tmp. Relative names must never
+    resolve outside the test.
+    """
+    monkeypatch.chdir(tmp_path)
+
+
 R5_CODE = b"".join(b"line %02d " % n + b"x" * 50 + b"\n" for n in range(1, 19))
 R5_ORIGINAL = (
     b"# Evidence note\n\nIntro paragraph.\n\n" + FENCE + b"\n" + R5_CODE + FENCE + b"\n"
