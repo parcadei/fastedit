@@ -33,6 +33,7 @@ All notable changes to FastEdit are documented in this file. Format: [Keep a Cha
 - **`create --content` text gets one final newline (#37)** when it lacks one (CRLF for CRLF text); content from `@path`, an auto-read path, `--content-file` or stdin gets none.
 - **`create --content @path` keeps the line endings of the named file (#38)** (CRLF and a bare CR used to become LF), and `create` counts bare-CR lines; edit snippets keep the universal-newline read.
 - **`move-to-file` drops or narrows the import of the moved symbol in the destination (#39),** which used to keep a duplicate binding; aliased imports and Swift or Elixir module imports are reported for manual review, and an emptied source file warns on stderr.
+- **The parse gate counts an end-of-file body-less Python header once (#40):** it used to count it twice, so a model merge that moved such a header from the middle of a file to its end was rejected as adding a parse error.
 
 ## 0.5.0 — 2026-04-23
 
