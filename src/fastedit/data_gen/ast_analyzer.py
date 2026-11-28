@@ -1318,7 +1318,10 @@ def _colon_suite_opener_violations(source: str) -> list[tuple[int, int, str]]:
     from ..split_join import split_lines_keepends
 
     line_starts = [0]
-    # Issue 36: tokenize rows count LF only, so the offsets use the same line model.
+    # Issue 36: split_lines_keepends also ends a line at a bare "\r", while
+    # tokenize reads rows with io.StringIO.readline, which ends one at "\n"
+    # only. The row offsets agree only because the one caller passes text
+    # that normalize_bare_cr_for_ast has already cleared of bare CRs.
     for line in split_lines_keepends(source):
         line_starts.append(line_starts[-1] + len(line))
 
