@@ -1,0 +1,41 @@
+---
+trdd-id: VSR9BOMN
+title: issue 40 parse gate counts an end-of-file body-less header twice
+column: todo
+status: tasked
+created: 2026-11-28T05:58:48+0100
+updated: 2026-11-28T05:58:48+0100
+current-owner: main-agent@fastedit
+created-by: main-agent@fastedit
+task-type: bugfix
+min-approval-requirement: none
+assignee: main-agent@fastedit
+mandate: true
+mandated-by: none
+approved: true
+approval-judge: main-agent@fastedit
+approval-datetime: 2026-11-28T05:58:48+0100
+---
+
+# issue 40 parse gate counts an end-of-file body-less header twice
+
+GitHub issue: https://github.com/Emasoft/fastedit/issues/40
+
+## Problem
+_colon_suite_opener_violations (src/fastedit/data_gen/ast_analyzer.py) flags a body-less Python compound-statement header twice when it is the last statement of the file: the ENDMARKER branch flags it without clearing open_header, and the check after the token loop flags it again. merged_is_acceptable (src/fastedit/inference/chunked_merge.py) matches traits as a multiset of (kind, containing line), so an original with the defect mid-file (1 trait) and a merge that leaves the header at end of file (2 traits) is judged to add one new parse error, and the model-merge battery rejects an edit that adds no defect.
+
+## Root cause (VERIFIED 2026-11-28)
+Reproduced with parse_diagnostics + merged_is_acceptable + _merge_rejection_reason on orig 'def f():\n    pass\nif x:\ny = 1\n' and merged 'def f():\n    pass\nif x:\n'. The hermetic --lines --delete path is not affected.
+
+## Fix
+Flag the end-of-file header in exactly one place: the ENDMARKER branch stops flagging, and the check after the loop is the single end-of-file judge (tokenize always ends with ENDMARKER unless it raises, and the raising path returns early).
+
+## Acceptance
+- an end-of-file body-less header yields exactly one INDENT trait
+- a mid-file body-less header still yields exactly one INDENT trait
+- merged_is_acceptable accepts deleting the lines after a body-less header
+- a clean file still yields no trait
+
+## Approval log
+
+- 2026-11-28T05:58:48+0100 — MANDATE issued by main-agent@fastedit (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
