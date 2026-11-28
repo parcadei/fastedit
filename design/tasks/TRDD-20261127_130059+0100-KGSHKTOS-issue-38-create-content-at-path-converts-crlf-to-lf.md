@@ -4,7 +4,7 @@ title: Issue 38 create content at-path converts CRLF to LF
 column: human_review
 status: tasked
 created: 2026-11-27T13:00:59+0100
-updated: 2026-11-27T13:30:09+0100
+updated: 2026-11-28T18:45:59+0100
 current-owner: main-agent@fastedit
 created-by: main-agent@fastedit
 task-type: bugfix
@@ -15,7 +15,7 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@fastedit
 approval-datetime: 2026-11-27T13:00:59+0100
-implementation-commits: [fdd2988]
+implementation-commits: [fdd2988, 7061967]
 ---
 
 # Issue 38 create content at-path converts CRLF to LF
