@@ -4,7 +4,7 @@ title: Issue 25 append and prepend place content hermetically with normalized se
 column: human_review
 status: tasked
 created: 2026-11-27T08:12:02+0100
-updated: 2026-11-28T20:10:02+0100
+updated: 2026-11-28T20:12:26+0100
 current-owner: main-agent@fastedit
 created-by: main-agent@fastedit
 task-type: feature
@@ -21,7 +21,7 @@ implementation-commits: [336a810, 92d0e4c]
 # Issue 25 append and prepend place content hermetically with normalized separator and whitespace
 
 ## ⏵ STATE — READ THIS FIRST ON RESUME (authoritative; supersedes the body) — 2026-11-28
-NEXT ACTION: none for the agent; the card waits in human_review for the owner. The `append` and `prepend` commands are hermetic: implemented in 336a810, tests hardened in 92d0e4c, verified per Acceptance and Evidence below. The same fix covers issues 29, 30 and 31 (TRDD-I73E9LD0, TRDD-UR91DEJL, TRDD-1B7BDTDT). Not covered: batch-job append and prepend still go through the model echo step (TRDD-2DHO00TW, backburner).
+NEXT ACTION: none for the agent. Owner: review the Acceptance and Evidence sections below, then close issues 25, 29, 30 and 31 on GitHub. The `append` and `prepend` commands are hermetic: implemented in 336a810, tests hardened in 92d0e4c. Commit 336a810 also covers issues 29, 30 and both halves of 31 (the payload failure and the timeout message in `supervised_worker.py`); their cards are TRDD-I73E9LD0, TRDD-UR91DEJL and TRDD-1B7BDTDT. Not covered: batch-job append and prepend still go through the model echo step (TRDD-2DHO00TW, backburner); the body section Not covered lists the rest.
 
 Source: https://github.com/Emasoft/fastedit/issues/25 (feature request plus owner correction comment).
 
