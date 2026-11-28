@@ -132,6 +132,7 @@ FastEdit holds a per-file cross-process lock (kernel `flock` under
 exits 1 before anything is read or written:
 `another fastedit instance (pid N, running Xs) is editing <path>; wait for it to finish — file unchanged`
 The lock self-releases if the holder crashes; `--force` never bypasses it.
+The stat guard (`file changed on disk since it was read`) covers non-fastedit writers.
 A global governor (slots under `~/.fastedit/limits/`) caps machine-wide the loaded
 merge engines (`max_model_instances`) and concurrent big-file edits (`max_heavy_jobs`)
 across ALL fastedit processes: busy slots queue with a one-line stderr status; past
@@ -161,7 +162,7 @@ across ALL fastedit processes: busy slots queue with a one-line stderr status; p
 | anything else | `fastedit doctor` |
 ## Install & update
 Fork: `scripts/install-dev.sh` (`--revert` back to upstream PyPI).
-Upstream: uv tool install fastedits[mlx,mcp]; upgrade via uv tool upgrade fastedits or the installer.
+Upstream PyPI: `uv tool install 'fastedits[mlx,mcp]'`. Upgrade: `uv tool upgrade fastedits` or re-run the installer.
 Agent skill: `fastedit init` (ships with the installed CLI; global+yes). From a clone:
 `npx --yes skills add "<repo>/skills/fastedit" -g -a claude-code -y`.
 MCP: `fastedit mcp-install` writes the Claude Code entry (12 `fast_*` tools).
