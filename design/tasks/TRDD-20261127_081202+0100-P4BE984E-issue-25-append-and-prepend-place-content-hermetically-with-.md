@@ -4,7 +4,7 @@ title: Issue 25 append and prepend place content hermetically with normalized se
 column: human_review
 status: tasked
 created: 2026-11-27T08:12:02+0100
-updated: 2026-11-28T18:53:28+0100
+updated: 2026-11-28T20:08:15+0100
 current-owner: main-agent@fastedit
 created-by: main-agent@fastedit
 task-type: feature
@@ -21,7 +21,7 @@ implementation-commits: [336a810, 92d0e4c]
 # Issue 25 append and prepend place content hermetically with normalized separator and whitespace
 
 ## ⏵ STATE — READ THIS FIRST ON RESUME (authoritative; supersedes the body) — 2026-11-27
-NEXT ACTION: replace the model echo step of `fastedit append/prepend` with hermetic placement (TRDD for #29/#30/#31 share the fix).
+NEXT ACTION: none for the agent. The hermetic append/prepend path is implemented and verified (see Acceptance and Evidence below); the card waits in human_review for the owner, who also closes issue 25.
 
 Source: https://github.com/Emasoft/fastedit/issues/25 (feature request plus owner correction comment).
 
