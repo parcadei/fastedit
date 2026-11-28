@@ -40,3 +40,11 @@ def test_moving_header_to_end_of_file_is_not_a_new_error():
 def test_clean_file_has_no_trait():
     """A header whose suite opens yields no trait."""
     assert parse_diagnostics("if x:\n    y = 1\n", "python").errors == []
+
+
+def test_unterminated_end_of_file_header_is_one_trait():
+    """An unterminated last-line header is one trait; moving it there adds none."""
+    source = "def f():\n    pass\nif x:"
+    assert parse_diagnostics(source, "python").errors == [COLON]
+    original = parse_diagnostics(MID_FILE, "python")
+    assert merged_is_acceptable(original, parse_diagnostics(source, "python")) == (True, "")
