@@ -1359,10 +1359,6 @@ def _colon_suite_opener_violations(source: str) -> list[tuple[int, int, str]]:
                 continue
             if tok.type == tokenize.DEDENT:
                 continue  # judged when the next significant token arrives
-            if tok.type == tokenize.ENDMARKER:
-                if open_header is not None:
-                    violations.extend(_flag())
-                continue
             if tok.type not in significant_types:
                 continue
             # A significant token: it cancels a colon candidate (the colon
@@ -1387,6 +1383,12 @@ def _colon_suite_opener_violations(source: str) -> list[tuple[int, int, str]]:
         row = getattr(exc, "lineno", 1) or 1
         start = line_starts[min(row, len(line_starts) - 1)]
         return [(start, start, "INDENT")]
+    # Issue 40: the ONE end-of-file judge. tokenize always ends its stream
+    # with ENDMARKER (the raising path returned above), so a header still
+    # waiting here is the file's last statement. It must not also be
+    # flagged on ENDMARKER inside the loop: merged_is_acceptable matches
+    # traits as a multiset, and the duplicate made a merge that only moved
+    # such a header to the end of the file count as a new parse error.
     if open_header is not None:
         violations.extend(_flag())
     return violations
