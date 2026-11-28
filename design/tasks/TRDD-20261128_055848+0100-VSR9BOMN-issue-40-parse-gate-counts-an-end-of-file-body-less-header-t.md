@@ -4,7 +4,7 @@ title: issue 40 parse gate counts an end-of-file body-less header twice
 column: human_review
 status: tasked
 created: 2026-11-28T05:58:48+0100
-updated: 2026-11-28T06:29:59+0100
+updated: 2026-11-28T06:37:45+0100
 current-owner: main-agent@fastedit
 created-by: main-agent@fastedit
 task-type: bugfix
@@ -45,3 +45,4 @@ Flag the end-of-file header in exactly one place: the ENDMARKER branch stops fla
 ## Evidence
 
 2026-11-28: fixed in 073c291. tests/test_issue40_colon_suite_end_of_file_trait.py has 5 tests; against the pre-fix code (a03a8a2) the 3 end-of-file tests fail and the 2 controls pass, after the fix 5 of 5 pass. tests/test_relative_validation.py passes 51 of 51. ruff clean; ubs 0 critical, 0 warning.
+2026-11-28: 278f85d adds test_unterminated_end_of_file_header_is_one_trait, so the issue 40 test file has 6 tests and 6 of 6 pass after the fix. Against the pre-fix code (a03a8a2) the new test fails on the doubled trait: [(22, 23, 'INDENT'), (22, 23, 'INDENT')] instead of [(22, 23, 'INDENT')].
