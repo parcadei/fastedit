@@ -1,10 +1,10 @@
 ---
 trdd-id: VSR9BOMN
 title: issue 40 parse gate counts an end-of-file body-less header twice
-column: todo
+column: human_review
 status: tasked
 created: 2026-11-28T05:58:48+0100
-updated: 2026-11-28T05:58:48+0100
+updated: 2026-11-28T06:15:24+0100
 current-owner: main-agent@fastedit
 created-by: main-agent@fastedit
 task-type: bugfix
@@ -15,6 +15,7 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@fastedit
 approval-datetime: 2026-11-28T05:58:48+0100
+implementation-commits: [073c291]
 ---
 
 # issue 40 parse gate counts an end-of-file body-less header twice
@@ -39,3 +40,8 @@ Flag the end-of-file header in exactly one place: the ENDMARKER branch stops fla
 ## Approval log
 
 - 2026-11-28T05:58:48+0100 — MANDATE issued by main-agent@fastedit (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-11-28T06:15:15+0100 — column → human_review. fix 073c291 verified by single-file test runs; awaiting owner review
+
+## Evidence
+
+2026-11-28: fixed in 073c291. tests/test_issue40_colon_suite_end_of_file_trait.py has 5 tests; against the pre-fix code (a03a8a2) the 3 end-of-file tests fail and the 2 controls pass, after the fix 5 of 5 pass. tests/test_relative_validation.py passes 51 of 51. ruff clean; ubs 0 critical, 0 warning.
