@@ -1358,3 +1358,64 @@ class TestSuccessFooter:
         result = run("--revert", "--no-model", env_extra=env)
         assert result.returncode == 0, result.stderr
         assert "uvx --from" not in result.stdout
+
+
+class TestPipedRun:
+    """The curl one-liner pipes the script into bash, so the script has no file
+    of its own. Hermetic: the stubbed toolchain is on PATH (its git answers
+    nothing, so no network) and HOME is a temp dir."""
+
+    def _env(self, tmp_path: Path) -> dict[str, str]:
+        home = tmp_path / "piped-home"
+        home.mkdir()
+        return {**os.environ, **_stub_toolchain(tmp_path, with_npx=False), "HOME": str(home)}
+
+    def _piped(self, tmp_path: Path, cwd: Path, *args: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            ["bash", "-s", "--", *args],
+            input=SCRIPT.read_text(encoding="utf-8"),
+            capture_output=True,
+            text=True,
+            cwd=cwd,
+            env=self._env(tmp_path),
+            timeout=90,
+            check=False,
+        )
+
+    def test_piped_check_prints_no_unbound_variable_error(self, tmp_path: Path) -> None:
+        """A piped run never trips set -u on BASH_SOURCE and finds no local clone."""
+        work = tmp_path / "work"
+        work.mkdir()
+        result = self._piped(tmp_path, work, "--check")
+        assert result.returncode == 0, result.stderr
+        assert "unbound variable" not in result.stderr
+        assert "local clone: none detected" in result.stdout
+
+    def test_piped_run_never_takes_a_foreign_project_for_a_checkout(self, tmp_path: Path) -> None:
+        """A pyproject.toml of another package above the caller is not a fastedit tree."""
+        proj = tmp_path / "proj"
+        (proj / "sub").mkdir(parents=True)
+        (proj / "pyproject.toml").write_text("[project]\nname = \"other\"\n", encoding="utf-8")
+        result = self._piped(tmp_path, proj / "sub", "--check")
+        assert result.returncode == 0, result.stderr
+        assert "local clone: none detected" in result.stdout
+        assert str(proj) not in result.stdout
+
+    def test_a_copy_inside_another_project_is_not_a_checkout(self, tmp_path: Path) -> None:
+        """The script file beside a pyproject.toml that names another package finds no local tree."""
+        proj = tmp_path / "proj"
+        (proj / "scripts").mkdir(parents=True)
+        (proj / "pyproject.toml").write_text("[project]\nname = \"other\"\n", encoding="utf-8")
+        copy = proj / "scripts" / "install-dev.sh"
+        copy.write_text(SCRIPT.read_text(encoding="utf-8"), encoding="utf-8")
+        result = subprocess.run(
+            ["bash", str(copy), "--check"],
+            capture_output=True,
+            text=True,
+            cwd=proj,
+            env=self._env(tmp_path),
+            timeout=90,
+            check=False,
+        )
+        assert result.returncode == 0, result.stderr
+        assert "local clone: none detected" in result.stdout

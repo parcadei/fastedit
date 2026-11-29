@@ -322,12 +322,21 @@ if ! command -v uv >/dev/null 2>&1; then
   exit 1
 fi
 
-# Resolve the script's own repo root unconditionally: the install source (this
-# checkout, or the managed clone) and --check both depend on whether a local
-# fastedit tree EXISTS (pyproject.toml beside this script).
-REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-if [[ -f "${REPO_ROOT}/pyproject.toml" ]]; then
-  HAVE_LOCAL_TREE=1
+# Resolve the script's own repo root: the install source (this checkout, or
+# the managed clone) and --check both depend on whether a local fastedit tree
+# EXISTS beside this script. A script piped into bash (the curl one-liner) has
+# no file of its own and BASH_SOURCE[0] is unset there, so under `set -u` the
+# old unguarded lookup printed "BASH_SOURCE[0]: unbound variable" on every
+# piped run (measured on bash 3.2 and 5.3) and fell back to "/" by accident.
+# A local tree therefore needs a script file, and a pyproject.toml beside it
+# that names the fastedits package, so a copy of this script dropped into
+# another project never takes that project for a fastedit checkout.
+SCRIPT_FILE="${BASH_SOURCE[0]:-}"
+if [[ -n "$SCRIPT_FILE" && -f "$SCRIPT_FILE" ]]; then
+  REPO_ROOT="$(cd "$(dirname "$SCRIPT_FILE")/.." && pwd)"
+  if grep -qE '^name = "fastedits"$' "${REPO_ROOT}/pyproject.toml" 2>/dev/null; then
+    HAVE_LOCAL_TREE=1
+  fi
 fi
 
 # Extras in a PEP 508 direct reference (`pkg[extra] @ git+...`) are what this
