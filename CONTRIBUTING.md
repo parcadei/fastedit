@@ -37,25 +37,13 @@ uv run ruff check .
 
 ## The installer: `scripts/install-dev.sh`
 
-This fork is deliberately not published to PyPI — PyPI stays upstream's release channel, and this script **is** the fork's distribution mechanism: it points `uv tool install` at the fork's git repo. It has two forward modes plus a revert:
+This fork is not published to PyPI: the `fastedits` name there is upstream's, and this script **is** the fork's distribution mechanism. There is ONE install shape, an **editable install from a local clone** (`uv tool install --force --editable <clone>[extras]`), plus a revert:
 
-- **Fork install** (default) — installs `fastedits` from the fork's git repo, pinned to a ref.
-- **Dev install** (`--dev`) — installs **editable** from the repo's working tree, so local changes take effect without reinstalling.
-- **Revert** (`--revert`) — uninstalls the fork and reinstalls upstream `fastedits` from PyPI; never touches model weights.
+- **Inside a checkout** — the working tree the script sits in is the install source, so local changes take effect without reinstalling. `--ref` has no effect there.
+- **Standalone** (the curl one-liner, no clone beside the script) — the installer keeps a **managed clone** at `~/.fastedit/src` (override: `FASTEDIT_CLONE_DIR`). It clones `main` on the first run, then fetches and hard-resets it on every later run; `--ref` names another branch. A `FASTEDIT_CLONE_DIR` tree with uncommitted changes is refused, never reset.
+- **Revert** (`--revert`) — uninstalls the fork, reinstalls upstream `fastedits` from PyPI, and removes the managed clone and the agent skill; it never touches model weights.
 
-### Source menu
-
-On an interactive run (terminal on stdin) with neither `--dev` nor `--revert`, and the script sitting inside a fastedit clone, you are asked:
-
-```
-Install from: [1] local working tree (editable, tracks your changes) [2] remote GitHub fork (pinned branch)
-```
-
-**Enter = 1**, the detected local tree. A standalone copy of the script (curl, no clone next to it) has no local tree to offer and skips the menu, installing from the remote fork. Without a terminal there is no menu: `--dev` decides, otherwise the remote fork. `--revert` never shows the menu.
-
-### Branch autodetect
-
-In fork mode, run from inside a clone with no explicit `--ref`, the installer defaults to **that clone's current branch** (`git rev-parse --abbrev-ref HEAD`) — so re-running it tracks the branch you are actually on. On a real run that branch is verified to exist on the fork remote (`git ls-remote --heads`, bounded) **before** anything is uninstalled; a missing branch aborts loudly listing the remote's actual heads, and an unreachable remote only warns. A detached HEAD falls back to the built-in default (`feat/create-file`). An explicit `--ref` overrides autodetect and skips the remote check — it may name a tag or a SHA, which `--heads` cannot see. `--dry-run` prints the check it would run and skips the network.
+There is no source menu: where the script sits decides. `--dev` is a no-op kept for compatibility. `--check` prints a read-only state report and exits.
 
 ### The grammar prompt
 
@@ -75,11 +63,11 @@ Before anything is touched, the script reports:
 - every model cache under `~/.cache/fastedit/models`, labelled **VALID** (holds `*.safetensors`) or **STALE** (a partial download);
 - a warning if `uv` is older than 0.5, where bracket extras on a tool install may be silently dropped.
 
-It then **sweeps** every install method (uv tool, pipx, pip) before installing, so no leftover install shadows the new one. **STALE caches are removed** — asked on a terminal `[Y/n]`, removed by default without one, printed as "would remove" by `--dry-run` — so the next pull reinstalls cleanly; **VALID caches are kept**, because they are shared between fork and upstream. `--revert` keeps every cache. After installing, the **postflight** resolves the `fastedit` that actually wins on PATH and confirms it lists the fork subcommands (`create`, `duplicate`, `split`, `join`), warning about shadowed binaries. It also installs the **agent skill** (`skills/fastedit`) with the Vercel skills CLI, straight from this clone's working tree — `npx --yes skills add <repo_root>/skills/fastedit -g -a claude-code -y` (no GitHub fetch: the repo shorthand and tree-URL forms would resolve the fork's default branch, which carries legacy skill content; a standalone run without a clone skips this axis and points at `fastedit init`, which installs the copy shipped with the package) — where a missing `npx` or a failed install only warns (never fails the installer), `--no-skill` skips the axis, and the postflight reports the result (`agent skill: installed (Claude Code, global)` / `NOT FOUND` / `skipped`); `--revert` removes the skill best-effort.
+It then **sweeps** every install method (uv tool, pipx, pip) before installing, so no leftover install shadows the new one. **STALE caches are removed** — asked on a terminal `[Y/n]`, removed by default without one, printed as "would remove" by `--dry-run` — so the next pull reinstalls cleanly; **VALID caches are kept**, because they are shared between fork and upstream. `--revert` keeps every cache. After installing, the **postflight** resolves the `fastedit` that actually wins on PATH and confirms it lists the fork subcommands (`create`, `duplicate`, `split`, `join`), warning about shadowed binaries. It also installs the **agent skill** (`skills/fastedit`) with the Vercel skills CLI, from the same clone the package comes from — `npx --yes skills add <install_source>/skills/fastedit -g -a claude-code -y` — and compares the installed `~/.claude/skills/fastedit/SKILL.md` with that source byte for byte. A missing `npx` or a failed install only warns (never fails the installer), `--no-skill` skips the axis, and the postflight reports the result (`agent skill: installed (claude-code, global), identical to <source>` / `NOT CURRENT` / `NOT FOUND` / `skipped`); `--revert` removes the skill best-effort.
 
 ### Extras, platform mapping, model
 
-By default the script installs **every extra this platform can install** — `mlx,mcp` on Darwin/arm64, `vllm,mcp` on Linux with an NVIDIA driver, `mcp` elsewhere — because the extras are not co-installable across platforms and an extras-less install leaves the downloaded merge model unloadable. `--extras LIST` overrides this; `--extras ""` installs bare and skips the model pull. The model pull itself (`fastedit pull`) picks `mlx-8bit` on Apple Silicon and `bf16` on Linux/GPU; `--no-model` skips the ~3 GB download (the stale-cache cleanup still runs).
+By default the script installs **every extra this platform can install** — `mlx,mcp` on Darwin/arm64, `vllm,mcp` on Linux with an NVIDIA driver, `mcp` elsewhere — because the extras are not co-installable across platforms and an extras-less install leaves the downloaded merge model unloadable. `--extras LIST` overrides this; `--extras ""` installs bare and skips the model pull. The model pull itself (`fastedit pull`) picks `mlx-8bit` on Apple Silicon and `bf16` on Linux/GPU; `--no-model` skips the 1.8 GB `mlx-8bit` download (the stale-cache cleanup still runs).
 
 ### Cross-platform notes
 
@@ -95,4 +83,4 @@ By default the script installs **every extra this platform can install** — `ml
 1. Branch from the current default branch and keep the change focused.
 2. Make `uv run ruff check .` and `uv run pytest -q` green; run `uv run pytest -m llm` if you touched anything on the model path.
 3. If you changed `scripts/install-dev.sh`, add or adjust its contract tests in `tests/test_install_dev_script.py` — they drive the real script, so keep real-run cases hermetic (stubbed `uv`/`pipx`/`fastedit` on PATH, `HOME` pointed at a temp dir, an explicit `--ref` so no network call is made).
-4. Push your branch and open a PR against the fork's repo. Running the installer from your clone autodetects your branch, so `scripts/install-dev.sh` (or `--dev` for an editable install) tests your branch end-to-end. The fork is never published to PyPI.
+4. Push your branch and open a PR against `main` of the fork's repo. Running `scripts/install-dev.sh` from your clone installs your working tree editable, so it tests your branch end-to-end. The fork is never published to PyPI.

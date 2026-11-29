@@ -33,15 +33,15 @@ name, so there is no old code to repeat back. The CLI is the primary surface.
   parse regression) is a clear non-zero exit; the file is left unchanged.
 ## Quickstart
 ```bash
-scripts/install-dev.sh
-fastedit pull --model mlx-8bit
+curl -fsSL https://raw.githubusercontent.com/Emasoft/fastedit/main/scripts/install-dev.sh | bash
 fastedit doctor
 ```
-`install-dev.sh` is the fork's one installer (extras, grammars, model; `--dev`
-for editable). `pull` downloads the ~3 GB merge model once — `mlx-8bit` on
-Apple Silicon, `bf16` on Linux/GPU. External server instead of a local model:
-`fastedit edit ... --backend vllm --api-base http://localhost:1234/v1` (or env:
-`FASTEDIT_BACKEND=vllm FASTEDIT_VLLM_API_BASE=http://localhost:1234/v1`).
+The installer is the fork's only install path (not on PyPI: `fastedits` there
+is upstream's). It installs the platform extras, the grammar pack, the merge
+model (1.8 GB `mlx-8bit` on Apple Silicon, `bf16` on Linux/GPU) and this skill;
+`fastedit pull --model mlx-8bit` fetches the model again. External server
+instead of a local model: `fastedit edit ... --backend vllm --api-base
+http://localhost:1234/v1` (or env: `FASTEDIT_BACKEND=vllm FASTEDIT_VLLM_API_BASE=...`).
 ## The three edit modes
 Every edit targets a symbol fastedit finds by name with tree-sitter.
 1. **`--after SYMBOL`** — insert the snippet verbatim below the symbol.
@@ -161,8 +161,10 @@ across ALL fastedit processes: busy slots queue with a one-line stderr status; p
 | `Model not found locally` | `fastedit pull --model mlx-8bit` (Apple Silicon) or `--model bf16` (Linux/GPU) |
 | anything else | `fastedit doctor` |
 ## Install & update
-Fork: `scripts/install-dev.sh` (`--revert` back to upstream PyPI).
-Upstream PyPI: `uv tool install 'fastedits[mlx,mcp]'`. Upgrade: `uv tool upgrade fastedits` or re-run the installer.
+Install or update: re-run the installer one-liner (Quickstart). It tracks `main`
+and checks this skill byte for byte. Not on PyPI: `pip`/`uv tool install
+fastedits` installs upstream. `scripts/install-dev.sh --check` reports the
+install state; `--revert` goes back to upstream PyPI.
 Agent skill: `fastedit init` (ships with the installed CLI; global+yes). From a clone:
 `npx --yes skills add "<repo>/skills/fastedit" -g -a claude-code -y`.
 MCP: `fastedit mcp-install` writes the Claude Code entry (12 `fast_*` tools).

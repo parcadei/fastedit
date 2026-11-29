@@ -1,12 +1,12 @@
 # FastEdit
 
-> **Install from this fork** (not on PyPI — this curl one-liner is the install path):
+> **Independent fork — not on PyPI.** This is Emasoft's fork of [parcadei/fastedit](https://github.com/parcadei/fastedit), with its own commands (`create`, `duplicate`, `split`, `join` and more). The `fastedits` package on PyPI is **upstream's**: `pip install fastedits` or `uv tool install fastedits` installs upstream, not this fork. Install this fork only from this GitHub repo, with the remote install script:
 >
 > ```bash
-> curl -fsSL https://raw.githubusercontent.com/Emasoft/fastedit/feat/create-file/scripts/install-dev.sh | bash
+> curl -fsSL https://raw.githubusercontent.com/Emasoft/fastedit/main/scripts/install-dev.sh | bash
 > ```
 >
-> Interactive: picks install source, asks about the 173-language grammar pack, installs the model + agent skill, verifies with `fastedit doctor`. Verify after: `fastedit --version`.
+> One line sets up everything: an editable install from a managed clone, the backend extras for your platform, the grammar pack (one question, Enter = yes), the merge model and the agent skill. Afterwards the installer checks that the `fastedit` on PATH is the fork, that the grammar pack loads, and that the installed skill matches its source byte for byte. Re-run the same line to update. Check what landed with `fastedit --version`.
 
 AST-aware code editing powered by a fine-tuned 1.7B model. Diffs, SEARCH/REPLACE, and apply_patch all force the agent to repeat back old code to say *where* the edit goes. FastEdit uses tree-sitter to find the target by name — the agent writes only the change plus a line or two of context.
 
@@ -86,91 +86,50 @@ FastEdit holds a per-file cross-process lock for the whole read→edit→write w
 
 **Prerequisite:** [tldr](https://github.com/parcadei/tldr-code) must be on PATH (used for AST analysis).
 
-### Recommended — `uv tool` (handles the venv for you)
+This fork is installed only from this GitHub repo. The `fastedits` name on PyPI belongs to upstream, so `uv tool install fastedits`, `pipx install fastedits` and `pip install fastedits` all install upstream, not this fork. Use **`scripts/install-dev.sh`**, the repo's one installer:
 
 ```bash
-# Apple Silicon (local 1.7B model via MLX) + MCP server:
-uv tool install 'fastedits[mlx,mcp]'
-
-# GPU servers (vLLM backend) + MCP server:
-uv tool install 'fastedits[vllm,mcp]'
-
-# Generic (external OpenAI-compatible server) + MCP server:
-uv tool install 'fastedits[mcp]'
-
-# Download the 1.7B merge model (~3 GB, one-time):
-fastedit pull --model mlx-8bit    # Apple Silicon
-fastedit pull --model bf16        # Linux / GPU
+curl -fsSL https://raw.githubusercontent.com/Emasoft/fastedit/main/scripts/install-dev.sh | bash
 ```
 
-The CLI lands at `~/.local/bin/fastedit`. Upgrade later with:
+To read the script before running it, download it first: `curl -fsSL <same URL> -o install-dev.sh && bash install-dev.sh`. A pipe into a shell runs a partial script if the connection drops; a download succeeds or fails as a whole.
+
+With no flags, the installer:
+
+1. Clones the fork into a **managed clone** at `~/.fastedit/src` (override: `FASTEDIT_CLONE_DIR`), or fetches it and resets it to the tip of `main` on later runs.
+2. Uninstalls every other `fastedits` it finds (uv tool, pipx, pip). The fork and upstream share the package name and the console-script names, so a leftover install first on PATH would win.
+3. Installs the fork editable from that clone (`uv tool install --force --editable`) with every extra this platform can install: `mlx,mcp` on Apple Silicon, `vllm,mcp` on Linux with an NVIDIA driver, `mcp` elsewhere.
+4. Asks one question: whether to add the offline 173-language grammar pack (Enter = yes; see below).
+5. Downloads the merge model: `mlx-8bit` (1.8 GB) on Apple Silicon, `bf16` on Linux with a GPU.
+6. Installs the agent skill from the same clone with `npx skills`, then checks that the installed `~/.claude/skills/fastedit/SKILL.md` is byte-identical to the clone's `skills/fastedit/SKILL.md`.
+7. Checks that the `fastedit` that wins on PATH is the fork, checks the grammar pack, and prints the from-scratch one-liners.
+
+The CLI lands at `~/.local/bin/fastedit`.
+
+**Update** — re-run the same one-liner. It moves the managed clone to the tip of `main`, reinstalls, and checks the skill again. `fastedit` tells you when `main` has a newer release: the CLI prints a one-line notice, the MCP server adds it to its first reply, and `fastedit doctor` shows it. The check reads `pyproject.toml` on `main` at most once a day; `FASTEDIT_NO_UPDATE_CHECK=1` turns it off.
+
+**Try it without installing:**
 
 ```bash
-uv tool upgrade fastedits
+uvx --from 'fastedits[mcp] @ git+https://github.com/Emasoft/fastedit@main' fastedit --help
 ```
-
-If it says "Nothing to upgrade" right after a fresh release lands on PyPI, uv's 10-minute package-index cache is stale. Clear it and retry:
-
-```bash
-uv cache clean fastedits && uv tool upgrade fastedits
-```
-
-Or force a clean reinstall:
-
-```bash
-uv tool install --reinstall 'fastedits[mlx,mcp]'
-```
-
-Drop the `mcp` extra if you only want the CLI. Drop `mlx` / `vllm` if you only want to point at an external LLM server.
-
-### Alternatives
-
-```bash
-# pipx (same idea, different tool):
-pipx install 'fastedits[mlx,mcp]' && fastedit pull --model mlx-8bit
-
-# Plain venv:
-python3 -m venv ~/.venvs/fastedit
-source ~/.venvs/fastedit/bin/activate
-pip install 'fastedits[mlx,mcp]'
-fastedit pull --model mlx-8bit
-```
-
-Avoid `pip install fastedits` into a Homebrew / distro-managed Python — it will fail with `error: externally-managed-environment` (PEP 668).
-
-### This fork
-
-This fork is not published to PyPI — PyPI stays upstream's release channel. Install it with **`install-dev.sh`**, the repo's one installer. There is ONE install shape: an **editable install from a local clone** — `uv tool install --force --editable <clone>[extras]` — so what's on your system is always exactly what's in the repo.
-
-> **Branch pin — read this first:** the fork's GitHub **default branch (`main`) is stale** — the repo's landing page shows old code. The installable branch is **`feat/create-file`**. Verify any install with `fastedit --version`.
-
-**From-scratch install (no clone needed)** — one line, pinned to the installable branch:
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/Emasoft/fastedit/feat/create-file/scripts/install-dev.sh | bash
-```
-
-The installer maintains a **managed clone** at `~/.fastedit/src` (override: `FASTEDIT_CLONE_DIR`): cloned on the first run, then fetched and reset to the tracked branch on every run, and installed editable from it. Run from inside a fastedit checkout instead, and that working tree is the install source (no managed clone is created, and `--revert` never touches your checkout).
-
-**Update the fork** — re-run the same one-liner (idempotent: it re-syncs the managed clone to the branch tip and reinstalls), or pull directly:
-
-```bash
-git -C ~/.fastedit/src pull && uv tool install --force --editable ~/.fastedit/src
-```
-
-Run from a checkout? Update with `git pull` — the install tracks it.
 
 Also worth knowing:
 
 ```bash
 scripts/install-dev.sh --check        # read-only state report — installs nothing
+scripts/install-dev.sh --dry-run      # print every command a real run would execute
+scripts/install-dev.sh --no-model     # skip the model download
+scripts/install-dev.sh --no-skill     # skip the agent skill
 scripts/install-dev.sh --revert       # back to upstream fastedits from PyPI (also removes the managed clone + agent skill)
 fastedit init                         # (re)install the agent skill from the installed package
 ```
 
-`--dev` still exists as a no-op compatibility flag (every install is editable now). The uvx try-before-install one-liner: `uvx --from 'fastedits[mcp] @ git+https://github.com/Emasoft/fastedit@feat/create-file' fastedit --help`. Download-then-run, if you prefer to read the script before running it: `curl -fsSL <same URL> -o /tmp/install-dev.sh && bash /tmp/install-dev.sh` — piping straight into a shell executes a partial script if the connection drops; downloading first makes the fetch succeed or fail as a whole.
+From the one-liner, pass flags after `bash -s --`, for example `curl -fsSL <same URL> | bash -s -- --check`.
 
-After a successful install, the installer prints the two from-scratch one-liners (for people on machines without a clone) and the branch-pin note; `fastedit --version` confirms what landed. `--check` reports the current state without touching anything: installed `fastedits` per method, which `fastedit` binary wins on PATH and what `fastedit --version` reports on it, model caches (VALID/STALE), the grammar pack, the local clone, and whether the installable branch exists on the fork remote — plus the same two from-scratch one-liners. It needs no `npx` and works offline (an unreachable remote is a warning, not a failure).
+`--check` reports the current state without touching anything: installed `fastedits` per method, which `fastedit` binary wins on PATH and what `fastedit --version` reports on it, model caches (VALID/STALE), the grammar pack, whether the installed agent skill matches its source, the local clone, and whether `main` exists on the fork remote. It needs no `npx` and works offline (an unreachable remote is a warning, not a failure).
+
+Run the script from inside a fastedit checkout instead, and that working tree is the install source: no managed clone is created, `--ref` has no effect, and `--revert` never touches your checkout. Such an install tracks the tree, so `git pull` updates it. `--ref` names the branch a managed clone tracks (default `main`). `--dev` is a no-op kept for compatibility: every install is editable.
 
 ### Grammars: the one question the installer asks
 
@@ -182,9 +141,9 @@ Install all grammars? (offline 173-language tree-sitter pack — every tree-sitt
 
 **Enter = yes.** Answering yes adds the `all-grammars` extra, so every tree-sitter-supported language resolves offline (see "Supported languages" below). Answer `n`, or pre-answer with `--all-grammars no` to skip the pack. In non-interactive runs (CI, piped stdin) there is no prompt: all grammars default **on**, and the installer says so in one line — pass `--all-grammars no` to opt out. `--revert` never asks and never installs the pack.
 
-After installing, the installer verifies the grammar axis honestly via the tool's own Python and warns if the pack was selected but is missing. Note `--ref` names the branch a **managed clone** tracks (standalone runs; default `feat/create-file`). From inside a checkout it has no effect — the working tree is the install source.
+After installing, the installer verifies the grammar axis honestly via the tool's own Python and warns if the pack was selected but is missing.
 
-The fork ships under the same PyPI name and console-script names as upstream, so the script uninstalls any existing `fastedits` from every method it finds (uv tool, pipx, pip) before installing, then verifies the `fastedit` that actually ends up on PATH is the fork — not a shadowed leftover. Add `--dry-run` to any of the above to see the commands without running them.
+Add `--dry-run` to any of the above to see the commands without running them.
 
 ### Pointing at an external LLM server
 
@@ -203,10 +162,10 @@ To hack on FastEdit, clone the repo and use the editable dev install, so your ch
 git clone https://github.com/Emasoft/fastedit && cd fastedit
 uv sync --extra mlx --extra mcp --extra all-grammars   # extras are platform-marked; resolves everywhere
 uv run pytest -q                                       # hermetic default tier
-scripts/install-dev.sh --dev                           # editable install of your working tree
+scripts/install-dev.sh                                 # editable install of your working tree
 ```
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for the three test tiers, linting, the PR workflow, and how `scripts/install-dev.sh` works (source menu, branch autodetect, preflight/sweep/postflight, model-cache handling, per-platform extras).
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the three test tiers, linting, the PR workflow, and how `scripts/install-dev.sh` works (install source, preflight/sweep/postflight, model-cache handling, per-platform extras).
 
 ## CLI
 
@@ -356,7 +315,7 @@ Add to `.claude/settings.json` or your project `.claude.json`:
 }
 ```
 
-`fastedit-hook` is installed automatically with `uv tool install fastedits` — no paths, no `python3` vs `python` issues.
+`fastedit-hook` is one of the package's console scripts, so the installer puts it on PATH next to `fastedit` — no paths, no `python3` vs `python` issues.
 
 ## Agent skill
 
@@ -367,7 +326,7 @@ fastedit init                                                     # preferred: s
 npx --yes skills add "<repo>/skills/fastedit" -g -a claude-code -y      # contributors working from a clone of this repo
 ```
 
-Installed automatically by `scripts/install-dev.sh` from the repo's working tree (`skills/fastedit` — no GitHub fetch, so no branch question); pass `--no-skill` to skip, and `--revert` removes it again.
+Installed automatically by `scripts/install-dev.sh` from the same clone the package comes from (`skills/fastedit`), then checked byte for byte against the installed `~/.claude/skills/fastedit/SKILL.md`; pass `--no-skill` to skip, and `--revert` removes it again.
 
 ## The model
 
@@ -414,7 +373,7 @@ Per-language model accuracy (156-example benchmark):
 
 **Default install** (hard dependencies, wired by file extension): Python, JavaScript, TypeScript/TSX, Rust, Go, Java, C, C++, Ruby, Swift, Kotlin, C#, PHP, Elixir — plus the core formats HTML, XML/SVG/DTD, Markdown, JSON, YAML, CSS, Bash, TOML, SQL, and Dockerfile (26 grammars wired by extension).
 
-**With the `all-grammars` extra** (`pip install fastedits[all-grammars]`): Scala, Lua, Perl, Julia, Zig, Svelte, GraphQL, HCL/Terraform, Make, Nix, and every language in the bundled tree-sitter pack resolve on explicit `language=` requests (verified against the e2e census in `tests/golden/pack_census.json`).
+**With the `all-grammars` extra** (the installer's grammar question, or `--all-grammars yes`): Scala, Lua, Perl, Julia, Zig, Svelte, GraphQL, HCL/Terraform, Make, Nix, and every language in the bundled tree-sitter pack resolve on explicit `language=` requests (verified against the e2e census in `tests/golden/pack_census.json`).
 
 ## Testing
 
@@ -441,7 +400,7 @@ FASTEDIT_RUN_STRESS=1 uv run pytest -m "llm and stress" -q  # stress tier: adds 
 | `FASTEDIT_VLLM_MODEL` | `/root/fastedit-merged` | Model name to send in API requests |
 | `FASTEDIT_VLLM_API_KEY` | `not-needed` | API key (if server requires one) |
 | `FASTEDIT_VLLM_MAX_TOKENS` | `16384` | Max tokens the vLLM backend requests per merge |
-| `FASTEDIT_NO_UPDATE_CHECK` | unset | Set to `1` to disable the PyPI update check (CLI notice + MCP banner) |
+| `FASTEDIT_NO_UPDATE_CHECK` | unset | Set to `1` to disable the release check against `main` on GitHub (CLI notice, MCP banner, `fastedit doctor`) |
 | `FASTEDIT_BACKUP_DIR` | `~/.fastedit/backups` | Directory for undo/diff backups; must be an absolute path (a leading `~` is expanded). `fastedit undo` and `diff` only see backups stored in this directory. |
 | `FASTEDIT_MAX_RETRIES` | `8` | Validation-retry budget per merge site for the retry-until-valid loop (see "Validation & retries" above). Malformed or negative values fail loudly. |
 | `FASTEDIT_RUN_STRESS` | unset | Set to `1` to enable the 100MB stress tests (see "Testing" above). |

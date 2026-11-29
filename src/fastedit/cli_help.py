@@ -384,13 +384,13 @@ COMMANDS: tuple[Command, ...] = (
     ),
     Command(
         "pull",
-        "Download the merge model from HuggingFace (~3 GB, one-time, cached).",
+        "Download the merge model from HuggingFace (one-time, cached; 1.8 GB for mlx-8bit).",
         (
             Example(
                 ("pull", "--model", "mlx-8bit"),
                 (
-                    "Downloads the ~3 GB merge model into the local cache, one-time. mlx-8bit",
-                    "for Apple Silicon (MLX); bf16 for Linux/GPU (vLLM).",
+                    "Downloads the merge model into the local cache, one-time (1.8 GB for",
+                    "mlx-8bit, for Apple Silicon/MLX); bf16 is for Linux/GPU (vLLM).",
                 ),
             ),
         ),
@@ -446,9 +446,9 @@ def _commands_section() -> Section:
 _QUICKSTART = Section(
     "QUICKSTART",
     (
-        "  1. Install the fork: scripts/install-dev.sh (venv, extras, model; see its --help).",
-        "     Or from PyPI: uv tool install 'fastedits[mlx,mcp]'.",
-        "  2. Get the merge model (one-time, ~3 GB, cached):",
+        "  1. Install the fork with its installer, scripts/install-dev.sh (see its --help).",
+        "     Not on PyPI: 'fastedits' there is upstream's, not this fork.",
+        "  2. The installer downloads the merge model (1.8 GB, cached); to fetch it again:",
         "       fastedit pull --model mlx-8bit     (Apple Silicon)",
         "       fastedit pull --model bf16         (Linux / GPU)",
         "  3. Check the install: fastedit doctor (binaries, extras, model cache, MCP, tldr).",
@@ -604,22 +604,19 @@ _TROUBLESHOOTING = Section(
 _INSTALL_UPDATE = Section(
     "INSTALL & UPDATE",
     (
-        "  Install this fork: scripts/install-dev.sh (fork install, repair, revert — see",
-        "  its --help). Dev install of your working tree: scripts/install-dev.sh --dev.",
-        "  Back to upstream PyPI: scripts/install-dev.sh --revert.",
-        "  Install from PyPI (upstream): uv tool install 'fastedits[mlx,mcp]' on Apple",
-        "  Silicon, 'fastedits[vllm,mcp]' on Linux GPU, 'fastedits[mcp]' for an external",
-        "  server only.",
-        "  Model: fastedit pull --model mlx-8bit or fastedit pull --model bf16 (~3 GB,",
-        "  one-time).",
+        "  Install or update this fork: re-run scripts/install-dev.sh (the README has",
+        "  the curl one-liner). It tracks main and reinstalls from a managed clone.",
+        "  Not on PyPI: 'fastedits' there is upstream's. Back to upstream: --revert.",
+        "  Model: fastedit pull --model mlx-8bit (1.8 GB) or fastedit pull --model bf16",
+        "  (one-time).",
         "  Grammars: the installer asks once about the offline 173-language tree-sitter",
         "  pack (Enter = yes; --all-grammars no to skip).",
         "  Agents (MCP): fastedit mcp-install — user scope, or fastedit mcp-install",
         "  --scope project.",
         "  Agent skill: fastedit init installs the agent skill (npx skills add, global,",
         "  claude-code by default; --skill-agent targets another agent).",
-        "  Verify or repair: fastedit doctor. Upgrade: uv tool upgrade fastedits, or",
-        "  re-run scripts/install-dev.sh.",
+        "  Verify or repair: fastedit doctor. Upgrade: re-run scripts/install-dev.sh;",
+        "  fastedit prints a notice when main has a newer release.",
     ),
 )
 
