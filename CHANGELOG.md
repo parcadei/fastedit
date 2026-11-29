@@ -2,6 +2,11 @@
 
 All notable changes to FastEdit are documented in this file. Format: [Keep a Changelog](https://keepachangelog.com/).
 
+## 0.6.1 — 2026-11-29
+
+### Fixed
+- **The installer no longer calls an installed agent skill NOT FOUND (TRDD-1CBF6AFC):** the postflight ran `npx skills list -g` under a 60 s bound, and on a machine with 894 global skills the listing timed out, so a byte-identical skill was reported missing. The postflight now checks only that the installed `SKILL.md` exists and is byte-identical to the source.
+
 ## 0.6.0 — 2026-11-29
 
 ### Added
