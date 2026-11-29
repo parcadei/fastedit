@@ -2,7 +2,7 @@
 
 All notable changes to FastEdit are documented in this file. Format: [Keep a Changelog](https://keepachangelog.com/).
 
-## Unreleased
+## 0.6.0 — 2026-11-29
 
 ### Added
 - **Hermetic literal line primitives (#14, #17, #18, #22):** `--insert-after`/`--insert-before LITERAL` (unique full-line match), `--replace-literal` (`#N` suffix / `--occurrence N` for repeats), and `--lines FROM:TO --delete` / `--snippet` (line-range delete/replace). 0 tokens, no model, full backup/EOL/stat/lock machinery. Indent-inheritance anchors a column-0 snippet to the anchor line's indentation.
@@ -14,6 +14,12 @@ All notable changes to FastEdit are documented in this file. Format: [Keep a Cha
 - **Refusals enriched (#12, #6):** keep-marker placement diagnostics, not-found messages list the remedy (nested-symbol recipe, literal `#N`, `--lines` fallback).
 - **`append`/`prepend` are hermetic (#25, #29, #30, #31):** the planned bytes (separator, final newline, line ending, Markdown list indent) are spliced directly: 0 tokens, no model, no worker. Every gate stays (planner refusals, syntax check, backup and undo, lock, atomic write, >8 MiB streaming). `--model-path`, `--cache-dir`, `--timeout` and `--max-attempts` are gone from both. The open-fence refusal is whole-file and declared per format (`md_fence_unclosed`). This fixes the one-byte-short failure on a Markdown list (#29), the fenced-file failures (#30) and the dropped 2 KB payload (#31).
 - **`fastedit job` append/prepend are hermetic too (TRDD-2DHO00TW):** a plan stages exactly the bytes `fastedit append`/`prepend` write, with no model. `job plan` loses `--model-path`, `--cache-dir`, `--model-timeout` and `--max-model-calls`, and a job directory no longer holds a `model-budget.json`.
+- **Independent fork, installed from `main` (TRDD-1CBF6AFC):** this fork is not on PyPI; the PyPI `fastedits` is upstream's. The installer one-liner now tracks `main`, the fork's default branch (the managed clone, the raw script URL and the uvx one-liner all name it). The README, the agent skill and `--help` say so and drop every PyPI install or upgrade command except `--revert`.
+- **Release check against the fork (TRDD-1CBF6AFC):** the CLI notice, the MCP banner and `fastedit doctor` read the latest version from `pyproject.toml` on `main` instead of PyPI, and name the installer one-liner as the update. A cached entry from another source (0.5.0 cached PyPI's version) is ignored.
+- **The installer checks the agent skill byte for byte (TRDD-1CBF6AFC):** the postflight and `--check` compare `~/.claude/skills/fastedit/SKILL.md` with the source and report `NOT CURRENT` on a difference instead of "installed".
+
+### Removed
+- **The boundary model stack (TRDD-2DHO00TW):** `boundary_model`, `boundary_merge`, `boundary_transport` and `supervised_worker`, which only the old model path of append and prepend used.
 
 ### Fixed
 - **stdin can never hang (#9, #10, #11):** every `-` payload (snippet/content/edits) reads piped stdin once, bounded by `FASTEDIT_STDIN_TIMEOUT_S` (default 60s); a TTY is refused; stdin is retired after the read; a second `-` on one invocation refuses cleanly. `@path` detection (#7) and lost permission modes restored.
@@ -30,11 +36,13 @@ All notable changes to FastEdit are documented in this file. Format: [Keep a Cha
 - **Undo past the 5-step limit names the limit (#33):** backups the per-file cap drops are counted; an exhausted history says so instead of "no undo history", and the undo that consumes the last surviving step warns. The count is advisory: a record that cannot be read or written is logged and read as 0, and never blocks an edit or an undo.
 - **`--replace` no longer keeps the old line beside the changed one (#34)** when the snippet also adds a line: insertion lines no longer end the leading anchor run, and a justified replacement the splice did not perform is refused and falls through to the model path.
 - **`--snippet-is-literal` and `--content-is-literal` win over the `@path` form (#35);** `--replace` warns on stderr when it drops decorator or attribute lines the snippet does not restate.
-- **Line numbers match grep and tree-sitter (#36):** only CRLF, LF and a bare CR end a line; U+2028, U+2029, U+0085, VT, FF and FS to RS are line content in `--lines`, symbol spans, delete, move, split, diff and read. The line-addressed sites still on `splitlines` are listed on TRDD-BSP35SC4.
+- **Line numbers match grep and tree-sitter (#36, TRDD-BSP35SC4):** only CRLF, LF and a bare CR end a line; U+2028, U+2029, U+0085, VT, FF and FS to RS are line content in `--lines`, symbol spans, delete, move, split, diff and read, and in every other site that splits file or snippet text. The `str.splitlines()` calls left read machine-written text; `tests/test_issue36_splitlines_sites.py` pins that list.
 - **`create --content` text gets one final newline (#37)** when it lacks one (CRLF for CRLF text); content from `@path`, an auto-read path, `--content-file` or stdin gets none.
 - **`create --content @path` keeps the line endings of the named file (#38)** (CRLF and a bare CR used to become LF), and `create` counts bare-CR lines; edit snippets keep the universal-newline read.
 - **`move-to-file` drops or narrows the import of the moved symbol in the destination (#39),** which used to keep a duplicate binding; aliased imports and Swift or Elixir module imports are reported for manual review, and an emptied source file warns on stderr.
 - **The parse gate counts an end-of-file body-less Python header once (#40):** it used to count it twice, so a model merge that moved such a header from the middle of a file to its end was rejected as adding a parse error.
+- **No deprecation warning from the Dockerfile and Perl grammars (TRDD-BK68GALA):** their packages hand over the language as an int pointer, which tree-sitter deprecates; fastedit wraps the pointer in a `PyCapsule` before it builds the `Language`.
+- **The curl one-liner no longer prints `BASH_SOURCE[0]: unbound variable` (TRDD-1CBF6AFC):** a script piped into bash has no file, so the repo-root lookup tripped `set -u` on every piped run (bash 3.2 and 5.3). A local tree now needs a script file next to a `pyproject.toml` that names `fastedits`.
 
 ## 0.5.0 — 2026-04-23
 
