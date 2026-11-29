@@ -587,7 +587,7 @@ def _snippet_has_any_definition(snippet, ext="", first_original_line=None):
         _try_tldr_snippet_parse,
     )
 
-    for line in snippet.splitlines():
+    for line in split_lines(snippet):
         stripped = line.lstrip()
         if stripped.startswith(("//", "#", "*", "--")):
             continue
@@ -620,7 +620,7 @@ def _snippet_has_any_definition(snippet, ext="", first_original_line=None):
     # or misbehaving keeps the floor's answer.
     if first_original_line is not None:
         snippet_first = next(
-            (ln.strip() for ln in snippet.splitlines() if ln.strip()), ""
+            (ln.strip() for ln in split_lines(snippet) if ln.strip()), ""
         )
         if snippet_first and snippet_first == first_original_line.strip():
             return True
@@ -944,10 +944,10 @@ def _try_deterministic_replace(path, original_code, original_lines, snippet, rep
     # turns that silent data loss back into a refusal.
     from .inference.markers import is_marker_line as _is_marker_line_cli
     orig_marker_lines = sum(
-        1 for ln in original_func.splitlines() if _is_marker_line_cli(ln)
+        1 for ln in split_lines(original_func) if _is_marker_line_cli(ln)
     )
     new_marker_lines = sum(
-        1 for ln in snippet_text.splitlines() if _is_marker_line_cli(ln)
+        1 for ln in split_lines(snippet_text) if _is_marker_line_cli(ln)
     )
     if new_marker_lines > orig_marker_lines:
         raise ValueError(
@@ -976,7 +976,7 @@ def _try_deterministic_replace(path, original_code, original_lines, snippet, rep
     # there.
     if indent_override is None:
         emitted_head = next(
-            (ln for ln in snippet_text.splitlines() if ln.strip()), "",
+            (ln for ln in split_lines(snippet_text) if ln.strip()), "",
         )
         if _indent_width(emitted_head) != _indent_width(original_lines[func_start]):
             print(
@@ -1117,14 +1117,14 @@ def _blank_only_noop_note(
 
     def _content(s: str) -> list[str]:
         return [
-            ln.strip() for ln in s.splitlines()
+            ln.strip() for ln in split_lines(s)
             if ln.strip() and not ln.strip().startswith(("...", "…"))
         ]
 
     if _content(span_text) != _content(snippet):
         return None
-    span_blanks = sum(1 for ln in span_text.splitlines() if not ln.strip())
-    snippet_blanks = sum(1 for ln in snippet.splitlines() if not ln.strip())
+    span_blanks = sum(1 for ln in split_lines(span_text) if not ln.strip())
+    snippet_blanks = sum(1 for ln in split_lines(snippet) if not ln.strip())
     if span_blanks == snippet_blanks:
         return None
     return (

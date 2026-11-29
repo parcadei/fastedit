@@ -110,6 +110,8 @@ from collections import Counter, deque
 from dataclasses import dataclass
 from pathlib import Path
 
+from .split_join import split_lines, split_lines_keepends
+
 __all__ = [
     "SUPPORTED_ATTRIBUTE_FORMATS",
     "AttributeTrait",
@@ -265,7 +267,7 @@ def _line_records(text: str) -> list[tuple[str, int, int]]:
     """(raw line without its EOL, byte start, byte end) per line."""
     records: list[tuple[str, int, int]] = []
     offset = 0
-    for line in text.splitlines(keepends=True):
+    for line in split_lines_keepends(text):
         raw = line.rstrip("\r\n")
         width = len(raw.encode("utf-8"))
         records.append((raw, offset, offset + width))
@@ -828,7 +830,7 @@ def declared_changes_from_text(
     families: frozenset[str] = frozenset()
     if fmt == "markdown" and declared_text:
         found: set[str] = set()
-        for line in declared_text.splitlines():
+        for line in split_lines(declared_text):
             if _FENCE_LINE_RE.match(line):
                 found.add("fence")
             stripped = line.strip()

@@ -56,6 +56,7 @@ _log = logging.getLogger("fastedit.text_match")
 # predicate (``is_marker_line``) and the normalizer
 # (``normalize_markers``) are defined in
 # :mod:`fastedit.inference.markers` and imported here.
+from ..split_join import split_lines
 from .markers import (
     _CANONICAL_HASH_MARKER,
     _CANONICAL_SLASH_MARKER,
@@ -109,7 +110,7 @@ def _marker_snippet_placement_refusal(original_func: str, snippet: str) -> str:
     already declined, and this only makes the decline actionable.
     """
     original_counts: dict[str, int] = {}
-    for line in original_func.splitlines():
+    for line in split_lines(original_func):
         stripped = line.strip()
         if stripped:
             original_counts[stripped] = original_counts.get(stripped, 0) + 1
@@ -118,7 +119,7 @@ def _marker_snippet_placement_refusal(original_func: str, snippet: str) -> str:
     matched_any = False
     repeated_line: str | None = None
     repeated_count = 0
-    for line in snippet.splitlines():
+    for line in split_lines(snippet):
         stripped = line.strip()
         if not stripped or is_marker_line(line):
             continue
@@ -280,10 +281,10 @@ def snippet_has_keep_marker(
     original_marker_lines: set[str] = set()
     if original_func is not None:
         original_marker_lines = {
-            line.strip() for line in original_func.splitlines()
+            line.strip() for line in split_lines(original_func)
             if is_marker_line(line)
         }
-    for line in snippet.splitlines():
+    for line in split_lines(snippet):
         if is_marker_line(line):
             if line.strip() in original_marker_lines:
                 continue  # restated content of the symbol body, not a directive
@@ -496,7 +497,7 @@ def _bracket_balance(text: str) -> int:
     direction.
     """
     balance = 0
-    for line in text.splitlines():
+    for line in split_lines(text):
         quote: str | None = None
         i = 0
         n = len(line)
@@ -1212,8 +1213,8 @@ def deterministic_edit(
         apply the edit (not enough context anchors, ambiguous rewrite, or
         structural-balance change).
     """
-    orig_lines = original_func.splitlines()
-    snip_raw = snippet.splitlines()
+    orig_lines = split_lines(original_func)
+    snip_raw = split_lines(snippet)
 
     # ── B9: pinned prepended-signature span ──
     pinned_count = _pinned_signature_count(

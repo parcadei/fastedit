@@ -8,7 +8,12 @@ from __future__ import annotations
 
 import secrets
 
-from ..split_join import STRING_MASK, mask_string_spans
+from ..split_join import (
+    STRING_MASK,
+    mask_string_spans,
+    split_lines,
+    split_lines_keepends,
+)
 from .text_match import _dominant_indent_char, _indent_prefix, _indent_width
 
 # ---------------------------------------------------------------------------
@@ -162,7 +167,7 @@ def _string_interior_flags(text: str) -> list[bool]:
     delimiters), so indent-shifting it would rewrite user data (B7/B30).
     """
     masked = mask_string_spans(text)
-    return [m[:1] == STRING_MASK for m in masked.splitlines()]
+    return [m[:1] == STRING_MASK for m in split_lines(masked)]
 
 
 def _has_string_interior_content(text: str) -> bool:
@@ -170,7 +175,7 @@ def _has_string_interior_content(text: str) -> bool:
     flags = _string_interior_flags(text)
     return any(
         interior and line.strip()
-        for interior, line in zip(flags, text.splitlines())
+        for interior, line in zip(flags, split_lines(text))
     )
 
 
@@ -182,7 +187,7 @@ def _indent_char_of(text: str) -> str:
     the file's existing convention wins over anything the new text
     carries.
     """
-    lines = text.splitlines()
+    lines = split_lines(text)
     ref = next((ln for ln in lines if ln.strip()), "")
     return _dominant_indent_char(lines, ref)
 
@@ -207,7 +212,7 @@ def _align_snippet_indent(snippet: str, chunk_text: str) -> str:
         content spaces, whose indent IS the string's last content line).
     """
     def _base_indent(text: str) -> str:
-        for line in text.splitlines():
+        for line in split_lines(text):
             stripped = line.lstrip()
             if stripped:  # first non-blank line
                 return line[: len(line) - len(stripped)]
@@ -231,7 +236,7 @@ def _align_snippet_indent(snippet: str, chunk_text: str) -> str:
     interior = _string_interior_flags(snippet)
 
     result_lines = []
-    for line, is_interior in zip(snippet.splitlines(keepends=True), interior):
+    for line, is_interior in zip(split_lines_keepends(snippet), interior):
         if not line.strip() or is_interior:
             result_lines.append(line)  # blank lines and string content: as-is
         else:
@@ -276,7 +281,7 @@ def _realign_output(
     """
     def _first_line_indent(text: str) -> tuple[int, int]:
         """Return (indent_columns, line_index) of first non-blank line."""
-        for i, line in enumerate(text.splitlines()):
+        for i, line in enumerate(split_lines(text)):
             if line.strip():
                 return _indent_width(line), i
         return 0, 0
@@ -291,8 +296,8 @@ def _realign_output(
 
     # Check if body lines (after the first non-blank) are already correct.
     # This happens when the model strips only the def/class line's indent.
-    output_lines = model_output.splitlines(keepends=True)
-    chunk_lines = original_chunk.splitlines(keepends=True)
+    output_lines = split_lines_keepends(model_output)
+    chunk_lines = split_lines_keepends(original_chunk)
 
     # Find the second non-blank line indent in both
     def _second_line_indent(text_lines: list[str], after_idx: int) -> int:

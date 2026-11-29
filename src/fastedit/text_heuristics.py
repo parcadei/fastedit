@@ -103,6 +103,8 @@ import re
 from collections.abc import Iterable
 from dataclasses import dataclass
 
+from .split_join import split_lines
+
 __all__ = [
     "TOLERANCE_EXACT",
     "TOLERANCE_MODEL_PROSE",
@@ -180,7 +182,7 @@ def text_traits(text: str) -> dict[str, int]:
     exact integer over the definitions above; the empty text has all-zero
     traits.
     """
-    lines = text.splitlines()
+    lines = split_lines(text)
     traits: dict[str, int] = {
         "blank_lines": sum(1 for line in lines if not line.strip()),
         "lines": len(lines),

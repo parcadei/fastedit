@@ -26,7 +26,7 @@ def locate_valid_tail(
     if len(definitions) != 1:
         return None
     first_line = definitions[0].line_start
-    snippet_lines = snippet.splitlines()
+    snippet_lines = split_lines(snippet)
     if not 1 <= first_line <= len(snippet_lines):
         return None
     header = snippet_lines[first_line - 1]

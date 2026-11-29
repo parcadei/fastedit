@@ -18,7 +18,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from ..split_join import split_lines_keepends
+from ..split_join import split_lines, split_lines_keepends
 
 # Project-root markers, in priority order. First hit wins when walking up
 # from the file being edited.
@@ -241,7 +241,7 @@ def _extract_declaration_block(text: str, symbol: str) -> str | None:
     if not symbol:
         return None
     pattern = re.compile(r"\b" + re.escape(symbol) + r"\b")
-    lines = text.splitlines()
+    lines = split_lines(text)
     start = None
     for i, ln in enumerate(lines):
         if pattern.search(ln):

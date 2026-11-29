@@ -11,6 +11,8 @@ from io import BytesIO
 from pathlib import Path
 from typing import Literal
 
+from ..split_join import split_lines
+
 Operation = Literal["append", "prepend"]
 
 _DEFAULT_END_GUARDS = {
@@ -338,7 +340,7 @@ def _build_plan(
     multiline = "\n" in text or "\r" in text
     member_indent = ""
     if json_structural and root and multiline:
-        lines = text.splitlines()
+        lines = split_lines(text)
         member_indent = next((line[:len(line) - len(line.lstrip(" \t"))] for line in reversed(lines[:-1]) if line.strip()), "  ")
     separator = (
         (b"," + eol.encode() + member_indent.encode() if root and multiline else b", " if root else b"")

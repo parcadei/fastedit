@@ -30,7 +30,7 @@ from __future__ import annotations
 
 import re
 
-from ..split_join import mask_string_spans
+from ..split_join import mask_string_spans, split_lines, split_lines_keepends
 
 # Canonical long-form markers the rest of the pipeline understands.
 _CANONICAL_HASH_MARKER = "# ... existing code ..."
@@ -231,7 +231,7 @@ def normalize_markers(snippet: str) -> str:
     # first non-space/tab character of a masked line equals the first
     # non-space/tab character of the raw line for any input.
     could_rewrite = False
-    for raw in snippet.splitlines():
+    for raw in split_lines(snippet):
         stripped = raw.lstrip(" \t")
         if stripped[:1] in ("#", "/", "<", "…"):
             could_rewrite = True
@@ -240,9 +240,9 @@ def normalize_markers(snippet: str) -> str:
         return snippet
 
     # Masked copy: in-string characters become NUL, structure unchanged.
-    masked_lines = mask_string_spans(snippet).splitlines(keepends=True)
+    masked_lines = split_lines_keepends(mask_string_spans(snippet))
     out: list[str] = []
-    for raw, masked_raw in zip(snippet.splitlines(keepends=True), masked_lines):
+    for raw, masked_raw in zip(split_lines_keepends(snippet), masked_lines):
         # Separate the line body from its terminator so we can rewrite
         # the body without losing ``\n`` / ``\r\n``.
         if raw.endswith("\r\n"):

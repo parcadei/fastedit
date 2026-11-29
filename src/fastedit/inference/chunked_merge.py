@@ -142,7 +142,7 @@ def _snippet_has_target_signature(snippet: str, target_name: str) -> bool:
     name's parenthesized parameter list to close the line (optionally
     followed by ``{``), so a call like ``save(x);`` never matches.
     """
-    for line in snippet.splitlines():
+    for line in split_lines(snippet):
         stripped = line.lstrip()
         is_comment = stripped.startswith(("//", "#", "*", "--"))
         for pattern in _DEFINITION_PATTERNS:
@@ -315,7 +315,7 @@ def _hallucination_reason(
     :func:`_check_hallucinations`); default ``False`` keeps code spans
     under the strict B4 preserve-by-default contract.
     """
-    for raw_line in merged_chunk.splitlines():
+    for raw_line in split_lines(merged_chunk):
         if raw_line.strip() and _is_marker_line(raw_line):
             return f"marker leaked into the merge: {raw_line.strip()!r}"
 
@@ -518,10 +518,10 @@ def _deterministic_result_unfaithful_reason(
     """
     from .text_match import _AmbiguousAnchorBinding, _classify_edit_lines
 
-    raw_lines = original_func.splitlines()
+    raw_lines = split_lines(original_func)
     try:
         classified = _classify_edit_lines(
-            raw_lines, snippet.splitlines(), prepend_signature_lines,
+            raw_lines, split_lines(snippet), prepend_signature_lines,
         )
     except _AmbiguousAnchorBinding:
         # B24: the editor's classifier raises when two candidate anchor
@@ -659,10 +659,10 @@ def _snippet_splice_covers_deleted_lines(
     """
     from .text_match import _AmbiguousAnchorBinding, _classify_edit_lines
 
-    raw_lines = original_func.splitlines()
+    raw_lines = split_lines(original_func)
     try:
         classified = _classify_edit_lines(
-            raw_lines, snippet_text.splitlines(), 0,
+            raw_lines, split_lines(snippet_text), 0,
         )
     except _AmbiguousAnchorBinding:
         # The gate fails closed for the same inputs the editor declines.
@@ -684,7 +684,7 @@ def _snippet_splice_covers_deleted_lines(
     # mid-sentence), so ordering keeps #8 intact wherever the tail is
     # not restated.
     snippet_briquetted = [
-        ln.strip() for ln in snippet_text.splitlines()
+        ln.strip() for ln in split_lines(snippet_text)
         if ln.strip() and not is_marker_line(ln)
     ]
     span_content = [
@@ -787,7 +787,7 @@ def _strip_leading_doc_duplicate(
     placement inside the comment is not stripped — the existing gates
     decide, never guess.
     """
-    snippet_lines = snippet.splitlines(keepends=True)
+    snippet_lines = split_lines_keepends(snippet)
     if not snippet_lines or span_start <= 0 or span_start > len(original_lines):
         return snippet, 0
 
@@ -1092,7 +1092,7 @@ def _classify_snippet_raw(
     tokens: list[tuple[str, int | None, str | None]] = []
     cursor = 0
     unclosed_opens = _bracket_balance(snippet) > 0
-    for raw in snippet.splitlines():
+    for raw in split_lines(snippet):
         s = raw.strip()
         if not s:
             continue
@@ -2148,7 +2148,7 @@ def _raw_content_lines(s: str) -> tuple[list[str], list[str]]:
     """
     content: list[str] = []
     raw: list[str] = []
-    for line in s.splitlines():
+    for line in split_lines(s):
         c0 = line[:1]
         if c0 and not c0.isspace() and c0 not in "#/.<…":
             # Fast path: stripped[0] == line[0] (nothing to strip), the line
@@ -2528,7 +2528,7 @@ def _derived_text_op(
     ]
     payload = "".join(line + "\n" for line in payload_lines)
     layout_slack = sum(
-        1 for line in snippet.splitlines() if not line.strip()
+        1 for line in split_lines(snippet) if not line.strip()
     )
     removable_lines = _snippet_justifiable_removals(orig, orig_raw, raw_tokens)
     removable_traits = text_traits(
@@ -3035,7 +3035,7 @@ def _merge_preserve_siblings(
     class_first_line = original_lines[class_start - 1] if class_start - 1 < total_lines else ""
     indent = class_first_line[: len(class_first_line) - len(class_first_line.lstrip())]
 
-    snippet_lines = normalize_line_endings(snippet, line_ending).splitlines(keepends=True)
+    snippet_lines = split_lines_keepends(normalize_line_endings(snippet, line_ending))
     snippet_first_nonblank = next(
         (ln for ln in snippet_lines if ln.strip()), class_first_line
     )
@@ -3389,7 +3389,7 @@ def chunked_merge(
         # and DROP the marker-only lines BEFORE any indent arithmetic, so a
         # leading marker line cannot become the alignment base.
         snippet_text = _normalize_markers(snippet.rstrip("\n") + "\n")
-        raw_snippet_lines = snippet_text.splitlines(keepends=True)
+        raw_snippet_lines = split_lines_keepends(snippet_text)
         kept_snippet_lines = [
             ln for ln in raw_snippet_lines if not _is_marker_line(ln)
         ]
@@ -3469,7 +3469,7 @@ def chunked_merge(
         # keeps the piece and its blank-line separators in one convention
         # before the (idempotent) funnel re-check.
         snippet_text = normalize_line_endings(snippet_text, line_ending)
-        snippet_parts = snippet_text.splitlines(keepends=True)
+        snippet_parts = split_lines_keepends(snippet_text)
 
         # Ensure blank line separator before and after the new code —
         # spelled with the file's own ending, never a hardcoded "\n".
@@ -3750,7 +3750,7 @@ def chunked_merge(
                     _log.info(
                         "Deterministic text-match for replace='%s': "
                         "0 model tokens, %d context anchors",
-                        replace, sum(1 for _ in edited.splitlines()),
+                        replace, sum(1 for _ in split_lines(edited)),
                     )
                     return ChunkedMergeResult(
                         merged_code=merged,
@@ -3799,7 +3799,7 @@ def chunked_merge(
             #      unspoken) would splice into an unbalanced, parse-invalid
             #      file — the same structural gate the text-match editor
             #      applies to its own output. Decline to the model instead.
-            if not any(_is_marker_line(ln) for ln in snippet.splitlines()):
+            if not any(_is_marker_line(ln) for ln in split_lines(snippet)):
                 from pathlib import Path as _Path
                 snippet_parse = _try_tldr_snippet_parse(
                     snippet, _Path(file_path).suffix,
@@ -3865,7 +3865,7 @@ def chunked_merge(
                         anchor_first_line,
                         "".join(original_lines[func_start:func_end]),
                     )
-                    snippet_lines = snippet_text.splitlines(keepends=True)
+                    snippet_lines = split_lines_keepends(snippet_text)
                     result_lines = list(original_lines)
                     result_lines[func_start:func_end] = snippet_lines
                     merged = "".join(result_lines)

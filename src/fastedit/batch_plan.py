@@ -13,6 +13,7 @@ from typing import Any
 from .batch_manifest import JobSpec, iter_files
 from .io_utils import UnsupportedEncodingError, _decode_source_bytes
 from .mcp.backup import _fsync_directory
+from .split_join import split_lines_keepends
 
 PLAN_NAME = "plan.jsonl"
 JOB_NAME = "job.json"
@@ -160,7 +161,7 @@ def _create_plan_impl(job: JobSpec, job_dir: str | Path, max_file_size: int = DE
             writer.write({"path": entry.path, "status": "planned", "refusals": [], "sha256": _sha(original),
                           "size": len(original), "mode": stat.S_IMODE(entry.read_stat.st_mode), "codec": codec,
                           "output_sha256": _sha(output), "staged_path": staged.relative_to(directory).as_posix(),
-                          "preview": "".join(difflib.unified_diff(text.splitlines(keepends=True), output_text.splitlines(keepends=True), n=3))[:preview_bytes]})
+                          "preview": "".join(difflib.unified_diff(split_lines_keepends(text), split_lines_keepends(output_text), n=3))[:preview_bytes]})
         return writer.finish()
     directory.mkdir(parents=True, exist_ok=False)
     metadata = {"version": 1, "root": str(root), "fingerprint": job.fingerprint}
@@ -246,7 +247,7 @@ def _create_plan_impl(job: JobSpec, job_dir: str | Path, max_file_size: int = DE
                 staged = staged_dir / name
                 _durable_write(staged, encoded)
                 record.update({"output_sha256": _sha(encoded), "staged_path": staged.relative_to(directory).as_posix(),
-                               "preview": "".join(difflib.unified_diff(text.splitlines(keepends=True), output.splitlines(keepends=True), n=3))[:preview_bytes]})
+                               "preview": "".join(difflib.unified_diff(split_lines_keepends(text), split_lines_keepends(output), n=3))[:preview_bytes]})
         except (OSError, ValueError, UnicodeError, UnsupportedEncodingError) as exc:
             record.update(status="refused", refusals=[{"reason": str(exc) or "unsupported_encoding"}])
         writer.write(record)

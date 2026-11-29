@@ -14,7 +14,7 @@ declares where the edit goes, so the only safe behavior is to refuse.
 
 from __future__ import annotations
 
-from ..split_join import normalize_bare_cr_for_ast, split_lines
+from ..split_join import normalize_bare_cr_for_ast, split_lines, split_lines_keepends
 from .ast_utils import (
     ASTNode,
     ChunkRegion,
@@ -155,7 +155,7 @@ def _text_snippet_anchor_lines(
 
     anchors: list[tuple[int, int]] = []
     cursor = 0
-    for si, raw in enumerate(snippet.splitlines()):
+    for si, raw in enumerate(split_lines(snippet)):
         stripped = raw.strip()
         if not stripped or is_marker_line(raw):
             continue
@@ -274,7 +274,7 @@ def _text_window_snippets(
                 break
     current = anchor_window.get(anchors[0][0], 0) if anchors else 0
     portions: list[list[str]] = [[] for _ in windows]
-    for si, raw in enumerate(snippet.splitlines(keepends=True)):
+    for si, raw in enumerate(split_lines_keepends(snippet)):
         if si in anchor_window:
             current = anchor_window[si]
         portions[min(current, len(windows) - 1)].append(raw)
@@ -642,7 +642,7 @@ def _narrow_large_node(
     # Uses the shared LINE-ANCHORED predicate (single source of truth,
     # B15): a marker phrase embedded mid-line is real code, not a marker.
     snippet_lines = [
-        line.rstrip() for line in snippet.splitlines()
+        line.rstrip() for line in split_lines(snippet)
         if line.strip() and not is_marker_line(line)
     ]
 

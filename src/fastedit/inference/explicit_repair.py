@@ -9,6 +9,7 @@ from __future__ import annotations
 import re
 
 from ..data_gen.ast_analyzer import parse_diagnostics
+from ..split_join import split_lines_keepends
 from .ast_utils import get_ast_map_from_source
 from .markers import is_marker_line
 
@@ -19,8 +20,8 @@ def _without_directives(source: str) -> str:
     """Remove marker directive lines only when outside quoted strings."""
     from ..split_join import mask_string_spans
 
-    lines = source.splitlines(keepends=True)
-    masked = mask_string_spans(source).splitlines(keepends=True)
+    lines = split_lines_keepends(source)
+    masked = split_lines_keepends(mask_string_spans(source))
     if len(lines) != len(masked):
         return source
     return "".join(
@@ -44,8 +45,8 @@ def declared_signature_repair(
     replaced; every other source byte is retained.
     """
     snippet = _without_directives(snippet)
-    original_lines = original.splitlines(keepends=True)
-    snippet_lines = snippet.splitlines(keepends=True)
+    original_lines = split_lines_keepends(original)
+    snippet_lines = split_lines_keepends(snippet)
     try:
         definitions = [
             node for node in get_ast_map_from_source(snippet, "<snippet>", language)

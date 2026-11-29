@@ -14,6 +14,7 @@ import subprocess
 import tempfile
 
 from ..io_utils import write_all
+from ..split_join import split_lines, split_lines_keepends
 from .ast_utils import (
     ASTNode,
     ChunkRegion,
@@ -122,7 +123,7 @@ def _strip_marker_lines(snippet: str) -> str:
     section nobody declared).
     """
     return "".join(
-        line for line in snippet.splitlines(keepends=True)
+        line for line in split_lines_keepends(snippet)
         if not is_marker_line(line)
     )
 
@@ -389,7 +390,7 @@ def _regex_extract_names(snippet: str) -> list[str]:
     """Extract definition names using multi-language regex patterns."""
     names = []
     seen: set[str] = set()
-    for line in snippet.splitlines():
+    for line in split_lines(snippet):
         for pattern in _DEFINITION_PATTERNS:
             m = pattern.search(line)
             if m:
@@ -411,7 +412,7 @@ def _get_snippet_definitions(snippet: str, language: str | None) -> list[ASTNode
         os.close(fd)
         nodes = _get_ast_via_structure(tmp_path)
         if not nodes:
-            nodes = _get_ast_via_extract(tmp_path, len(snippet.splitlines()))
+            nodes = _get_ast_via_extract(tmp_path, len(split_lines(snippet)))
         return nodes
     except OSError:
         return []
@@ -483,7 +484,7 @@ def _has_import_changes(
     if not snippet_import_lines:
         return False
 
-    snippet_lines = snippet.splitlines()
+    snippet_lines = split_lines(snippet)
     for line_num in snippet_import_lines:
         if 0 < line_num <= len(snippet_lines):
             import_text = snippet_lines[line_num - 1].strip()
@@ -510,7 +511,7 @@ def _split_snippet(
     if not import_line_nums:
         return "", snippet
 
-    lines = snippet.splitlines(keepends=True)
+    lines = split_lines_keepends(snippet)
     import_lines: list[str] = []
     code_lines: list[str] = []
     past_imports = False
@@ -784,7 +785,7 @@ def _find_insertion_region(
     # markers. B28: collect ALL original occurrences per context line
     # (1-indexed) — both the rarity ranking and the consistency check need
     # the full picture, not the first match.
-    snippet_lines = snippet.splitlines()
+    snippet_lines = split_lines(snippet)
     context_occurrences: list[tuple[str, list[int]]] = []
 
     for si, sline in enumerate(snippet_lines, 1):

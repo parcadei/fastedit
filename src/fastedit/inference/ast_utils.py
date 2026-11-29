@@ -826,7 +826,7 @@ def _snippet_head_is_same_kind_definition(
         # is the spec row's ``after_insert_at_definition_line`` flag).
         return False
     head = next(
-        (ln for ln in snippet.splitlines() if ln.strip()), ""
+        (ln for ln in split_lines(snippet) if ln.strip()), ""
     )
     if not head.strip():
         return False
