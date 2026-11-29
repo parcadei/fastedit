@@ -7,6 +7,8 @@ This powers the AST-aware data generation pipeline.
 
 from __future__ import annotations
 
+import ctypes
+import functools
 import importlib
 import json
 from dataclasses import dataclass, field
@@ -528,17 +530,47 @@ def _grammar_entry_candidates(canonical: str) -> tuple[str, ...]:
     return ("language", f"language_{canonical}")
 
 
+# tree-sitter >= 0.22 builds a Language from a PyCapsule named
+# "tree_sitter.Language". A plain int pointer still works but warns "int
+# argument support is deprecated" and is slated for removal, and some grammar
+# wheels still return one (tree-sitter-dockerfile 0.2.0, the newest release on
+# PyPI on 2026-11-29, and tree-sitter-perl 2.0.0). So an int pointer is wrapped
+# in that capsule first. The test is on the value's type, never on the language
+# (CLAUDE.md: no per-language branch; TRDD-BK68GALA). The capsule keeps a
+# pointer to the name, so the name is a module constant that lives as long as
+# Python.
+_LANGUAGE_CAPSULE_NAME = b"tree_sitter.Language"
+
+
+@functools.cache
+def _pycapsule_new():
+    """Return a private ctypes prototype of the C-API ``PyCapsule_New``.
+
+    Built on first use, not at import: an interpreter without
+    ``ctypes.pythonapi`` then fails only when it meets an int pointer, never on
+    import. A private prototype is used instead of setting ``restype`` on
+    ``ctypes.pythonapi.PyCapsule_New``, which every caller in the process shares.
+    """
+    prototype = ctypes.PYFUNCTYPE(
+        ctypes.py_object, ctypes.c_void_p, ctypes.c_char_p, ctypes.c_void_p
+    )
+    return prototype(("PyCapsule_New", ctypes.pythonapi))
+
+
 def _language_from_module(module: object, entry: str) -> tree_sitter.Language | None:
     """Build a Language from one module attribute, or None if absent.
 
     Handles the known wheel conventions generically: a zero-arg function
     returning the language capsule (``language()``, ``language_tsx()``, ...)
-    or a bare capsule/pointer attribute.
+    or a bare capsule/pointer attribute. A raw int pointer is wrapped in a
+    ``tree_sitter.Language`` capsule first (see the note above).
     """
     attribute = getattr(module, entry, None)
     if attribute is None:
         return None
     capsule = attribute() if callable(attribute) else attribute
+    if isinstance(capsule, int):
+        capsule = _pycapsule_new()(capsule, _LANGUAGE_CAPSULE_NAME, None)
     return tree_sitter.Language(capsule)
 
 
