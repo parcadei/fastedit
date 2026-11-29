@@ -3,7 +3,7 @@ trdd-id: J0O8M3IP
 title: ADVISORY-DIRTY-TREE from dirty-tree keeps recurring in the findings ledger and no ticket or TRDD tracks it
 column: proposal
 created: 2026-11-28T00:52:33+0100
-updated: 2026-11-28T00:52:33+0100
+updated: 2026-11-29T06:07:55+0100
 current-owner: janitor
 task-type: bugfix
 severity: low
@@ -56,3 +56,7 @@ rotates credentials, never force-pushes, never pushes to `main`). It returns one
 path, and closes the ticket with an explicit status.
 
 ## Notes and lessons learned
+
+## Approval log
+
+- 2026-11-29: owner chose "Move to docs_dev/". todos.md, implementation_plan.md and docs/implementation-evidence.md (from the late orchestrator) were moved to the gitignored docs_dev/late-orchestrator/. Per the janitor session, the janitor withdraws this card itself once the tree is clean.

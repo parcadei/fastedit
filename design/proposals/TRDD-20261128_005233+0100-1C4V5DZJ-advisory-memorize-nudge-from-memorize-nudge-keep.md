@@ -3,7 +3,7 @@ trdd-id: 1C4V5DZJ
 title: ADVISORY-MEMORIZE-NUDGE from memorize-nudge keeps recurring in the findings ledger and no ticket or TRDD tracks it
 column: proposal
 created: 2026-11-28T00:52:33+0100
-updated: 2026-11-28T00:52:33+0100
+updated: 2026-11-29T06:07:53+0100
 current-owner: janitor
 task-type: bugfix
 severity: low
@@ -56,3 +56,7 @@ rotates credentials, never force-pushes, never pushes to `main`). It returns one
 path, and closes the ticket with an explicit status.
 
 ## Notes and lessons learned
+
+## Approval log
+
+- 2026-11-29: owner chose "Create it (Recommended)". The PROJECT page .claude/project/memory/fastedit-install-and-edit-pipeline.md now covers install-dev.sh, update_check.py, cli_help.py, cli.py, boundary_edit.py, batch_plan.py, boundary_model.py, supervised_worker.py, split_join.py, ast_analyzer.py and chunked_merge.py. Per the janitor session, the janitor withdraws this card itself once the nudge clears.
