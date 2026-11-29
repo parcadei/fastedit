@@ -12,10 +12,6 @@ def add_batch_parser(subparsers) -> None:
     plan = commands.add_parser("plan", help="Create a review-only plan (does not edit files)")
     plan.add_argument("manifest")
     plan.add_argument("--out", required=True, dest="job_dir")
-    plan.add_argument("--model-path")
-    plan.add_argument("--cache-dir")
-    plan.add_argument("--model-timeout", type=float, default=60)
-    plan.add_argument("--max-model-calls", type=int, default=1000)
     for name, help_text in (
         ("apply", "Apply a verified plan"),
         ("resume", "Resume the same idempotent executor"),
@@ -38,14 +34,7 @@ def cmd_job(args) -> None:
         directory = Path(args.job_dir) if hasattr(args, "job_dir") else None
         if args.job_command == "plan":
             manifest = load_manifest(args.manifest)
-            generator = None
-            if args.model_path is not None or args.cache_dir is not None:
-                if not args.model_path or not args.cache_dir:
-                    raise ValueError("--model-path and --cache-dir must be supplied together")
-                from .batch_boundary import make_boundary_generator
-                generator = make_boundary_generator({"model_path": args.model_path, "cache_dir": args.cache_dir,
-                    "timeout_s": args.model_timeout, "max_model_calls": args.max_model_calls})
-            plan = create_plan(manifest, args.job_dir, boundary_generator=generator)
+            plan = create_plan(manifest, args.job_dir)
             counts = {state: 0 for state in ("planned", "refused")}
             for entry in read_plan(plan, manifest.root):
                 if entry.get("status") in counts:

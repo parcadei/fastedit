@@ -38,14 +38,17 @@ def test_boundary_generator_plans_append_and_prepend_and_applies_once(tmp_path, 
         assert (root / name).read_bytes() == expected
 
 
-def test_boundary_generator_absent_and_errors_refuse(tmp_path):
+def test_default_generator_plans_and_callback_errors_refuse(tmp_path):
+    """Without an injected generator the plan is hermetic; a failing injected generator refuses."""
     root = tmp_path / "source"
     root.mkdir()
     (root / "a.txt").write_text("base\n")
     job = load_manifest({"version": 1, "root": str(root), "include": ["*.txt"], "exclude": [],
                          "operations": [{"kind": "append", "content": "x"}]})
-    no_callback = list(read_plan(create_plan(job, tmp_path / "no-callback"), root))
-    assert no_callback[0]["status"] == "refused"
+    plan = create_plan(job, tmp_path / "default")
+    default = list(read_plan(plan, root))
+    assert default[0]["status"] == "planned", default
+    assert (plan.parent / default[0]["staged_path"]).read_bytes() == b"base\nx\n"
     error = list(read_plan(create_plan(job, tmp_path / "error", boundary_generator=lambda *args: (_ for _ in ()).throw(RuntimeError("callback failed"))), root))
     assert error[0]["status"] == "refused"
     assert (root / "a.txt").read_text() == "base\n"
@@ -69,16 +72,9 @@ def test_boundary_generator_refuses_if_it_mutates_original(tmp_path):
     assert (root / "a.txt").read_bytes() == b"changed\n"
 
 
-@pytest.mark.llm
 @pytest.mark.parametrize("kind", ["append", "prepend"])
-def test_real_boundary_generator_batch_e2e(tmp_path, tmp_path_factory, kind):
-    pytest.importorskip("mlx")
-    from llm_fixtures import resolve_real_model_path
-
-    from fastedit.batch_boundary import make_boundary_generator
-
-    model_path = resolve_real_model_path()
-    cache_dir = tmp_path_factory.mktemp("batch-boundary-cache")
+def test_default_generator_batch_e2e(tmp_path, kind):
+    """The hermetic default plans, applies once and resumes as unchanged, with no model."""
     root = tmp_path / "source"
     root.mkdir()
     originals = {"one.txt": b"existing\n", "two.txt": b"other\n"}
@@ -86,20 +82,45 @@ def test_real_boundary_generator_batch_e2e(tmp_path, tmp_path_factory, kind):
         (root / name).write_bytes(content)
     job = load_manifest({"version": 1, "root": str(root), "include": ["*.txt"], "exclude": [],
                          "operations": [{"kind": kind, "content": "payload"}]})
-    generator = make_boundary_generator({"model_path": model_path, "cache_dir": str(cache_dir), "timeout_s": 120})
-    plan = create_plan(job, tmp_path / f"job-{kind}", boundary_generator=generator)
+    plan = create_plan(job, tmp_path / f"job-{kind}")
     entries = list(read_plan(plan, root))
     assert len(entries) == 2
     assert all(entry["status"] == "planned" for entry in entries), entries
+    assert not (plan.parent / "model-budget.json").exists()
     assert run_batch(plan, root)["applied"] == 2
     assert run_batch(plan, root, resume=True)["unchanged"] == 2
     for name, original in originals.items():
         expected = original + b"payload\n" if kind == "append" else b"payload\n" + original
         assert (root / name).read_bytes() == expected
 
-# max_worker_attempts counts conservative attempted worker calls, not exact inference tokens.
 
+@pytest.mark.parametrize(
+    ("filename", "original", "kind", "payload"),
+    [
+        ("notes.md", b"# Notes\n\n- one\n", "append", "- two"),
+        ("crlf.txt", b"first\r\nsecond", "append", "third"),
+        ("doc.md", "# Titolo\n\n- caffè\n".encode(), "append", "- tè"),
+        ("mod.py", b"import os\n", "prepend", "import sys"),
+    ],
+)
+def test_batch_bytes_match_fastedit_append(tmp_path, filename, original, kind, payload):
+    """A batch plan stages exactly the bytes `fastedit append`/`prepend` writes to the same file."""
+    from fastedit.inference.boundary_edit import edit_boundary
 
+    root = tmp_path / "source"
+    root.mkdir()
+    (root / filename).write_bytes(original)
+    job = load_manifest({"version": 1, "root": str(root), "include": [filename], "exclude": [],
+                         "operations": [{"kind": kind, "content": payload}]})
+    plan = create_plan(job, tmp_path / "job")
+    entry = next(read_plan(plan, root))
+    assert entry["status"] == "planned", entry
+    staged = (plan.parent / entry["staged_path"]).read_bytes()
+    twin = tmp_path / "twin" / filename
+    twin.parent.mkdir()
+    twin.write_bytes(original)
+    edit_boundary(twin, payload, kind)
+    assert staged == twin.read_bytes()
 
 
 @pytest.mark.parametrize(

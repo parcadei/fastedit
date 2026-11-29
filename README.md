@@ -296,7 +296,7 @@ fastedit job cancel jobdir
 fastedit job rollback jobdir
 ```
 
-A job plan is review-only until applied; execution is serial and limited to 8 MiB per file. Each file replacement is atomic, but the job as a whole is not. The journal supports hash-guarded rollback. Jobs can also use `rename_symbol` with `definition_file`, `symbol`, `new_name`, and `expected_total`; this strict refactor operation requires a Python definition file currently. Model-assisted planning explicitly needs `--model-path PATH` and may use `--cache-dir PATH`; a timed-out resident model process is killed.
+A job plan is review-only until applied; execution is serial and limited to 8 MiB per file. Each file replacement is atomic, but the job as a whole is not. The journal supports hash-guarded rollback. Jobs can also use `rename_symbol` with `definition_file`, `symbol`, `new_name`, and `expected_total`; this strict refactor operation requires a Python definition file currently. `append` and `prepend` operations need no model: the plan stages exactly the bytes `fastedit append` and `fastedit prepend` write.
 
 ## MCP server
 

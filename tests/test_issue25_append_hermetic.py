@@ -180,17 +180,14 @@ def test_append_file_ending_inside_open_fence_refused(tmp_path, monkeypatch, cap
     assert target.read_bytes() == original
 
 def test_batch_append_to_file_ending_inside_open_fence_refused(tmp_path):
-    """The batch boundary path refuses an append to a file ending inside an open fence, before any model call."""
+    """The batch boundary path refuses an append to a file ending inside an open fence."""
     from fastedit.batch_boundary import generate_boundary_bytes
 
     target = tmp_path / "open.md"
     original = b"# T\n\n" + FENCE + b"\ncode\n"
     target.write_bytes(original)
-    config = {"model_path": "unused", "cache_dir": "unused", "timeout_s": 1, "max_attempts": 1,
-              "max_model_calls": 1, "counter": [0]}
     with pytest.raises(ValueError, match="file ends inside an unclosed code fence"):
-        generate_boundary_bytes(original, "x", "append", target, config)
-    assert config["counter"][0] == 0
+        generate_boundary_bytes(original, "x", "append", target)
     assert target.read_bytes() == original
 
 

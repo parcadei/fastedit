@@ -166,9 +166,12 @@ def _create_plan_impl(job: JobSpec, job_dir: str | Path, max_file_size: int = DE
     metadata = {"version": 1, "root": str(root), "fingerprint": job.fingerprint}
     metadata_bytes = (json.dumps(metadata, sort_keys=True, separators=(",", ":"), ensure_ascii=False) + "\n").encode()
     _durable_write(directory / JOB_NAME, metadata_bytes)
-    initialize_budget = getattr(boundary_generator, "initialize_budget", None)
-    if callable(initialize_budget):
-        initialize_budget(directory)
+    if boundary_generator is None:
+        # append/prepend are planned hermetically unless a caller injects its own generator,
+        # whose bytes the expected-bytes check below still verifies (TRDD-2DHO00TW).
+        from .batch_boundary import make_boundary_generator
+
+        boundary_generator = make_boundary_generator()
     writer = _PlanWriter(directory, metadata_bytes, cleanup_stack)
     staged_dir = directory / "staged"
     staged_dir.mkdir(exist_ok=True)

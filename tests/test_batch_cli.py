@@ -37,10 +37,6 @@ def test_plan_streams_entries(tmp_path, monkeypatch, capsys):
             job_command="plan",
             manifest="manifest",
             job_dir=str(tmp_path),
-            model_path=None,
-            cache_dir=None,
-            model_timeout=60,
-            max_model_calls=1000,
         ))
     assert exc.value.code == 1
     assert json.loads(capsys.readouterr().out) == {"plan": str(tmp_path / "plan.jsonl"), "planned": 1, "refused": 1}
@@ -108,3 +104,15 @@ def test_job_cli_1000_file_lifecycle_is_hermetic(tmp_path):
     assert "journal exists; use resume=True" in stale.stderr
     assert "Traceback" not in stale.stderr
     assert all(path.read_bytes() == original for path, original in originals.items())
+
+
+def test_job_plan_has_no_model_options():
+    """`fastedit job plan` plans append/prepend hermetically, so it offers no model options."""
+    result = subprocess.run(
+        [sys.executable, "-m", "fastedit", "job", "plan", "--help"],
+        capture_output=True, text=True, timeout=60, check=False,
+        env={**os.environ, "FASTEDIT_NO_UPDATE_CHECK": "1"},
+    )
+    assert result.returncode == 0, result.stderr
+    for gone in ("--model-path", "--cache-dir", "--model-timeout", "--max-model-calls"):
+        assert gone not in result.stdout
