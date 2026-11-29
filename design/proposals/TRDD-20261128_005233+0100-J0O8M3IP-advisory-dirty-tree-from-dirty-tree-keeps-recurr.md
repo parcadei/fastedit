@@ -1,9 +1,9 @@
 ---
 trdd-id: J0O8M3IP
 title: ADVISORY-DIRTY-TREE from dirty-tree keeps recurring in the findings ledger and no ticket or TRDD tracks it
-column: proposal
+column: refused
 created: 2026-11-28T00:52:33+0100
-updated: 2026-11-29T06:07:55+0100
+updated: 2026-11-29T06:08:53+0100
 current-owner: janitor
 task-type: bugfix
 severity: low
@@ -12,16 +12,17 @@ ticket-severity: low
 ticket-evidence: [ADVISORY-DIRTY-TREE, dirty-tree]
 ticket-dedupe-key: LEDGER:ADVISORY-DIRTY-TREE:dirty-tree
 ticket-origin: ledger-to-card
+status: proposed
 ---
 
 # ADVISORY-DIRTY-TREE from dirty-tree keeps recurring in the findings ledger and no ticket or TRDD tracks it
 
 ## ⏵ STATE — READ THIS FIRST ON RESUME (authoritative; supersedes the body) — 2026-11-28
 
-**PROPOSED BY THE JANITOR — awaiting approval. NOT authorized to execute.**
+**WITHDRAWN BY THE JANITOR — the finding is GONE. No human declined this.**
 
-The janitor detected this in code the **USER owns**, so it may only propose. It has NOT touched
-anything and will not, until a human or the main Claude approves by running:
+Withdrawn 2026-11-29: the condition this card described is gone (reason in the Approval log), so it must NOT be approved. main-agent@fastedit wrote the WITHDRAWN line above in the wording of the janitor retract(), so the janitor proposes the finding again under a new id if it reappears.
+Superseded original text, kept as a record: the janitor had asked for approval with the command below.
 
 ```
 /janitor-support-open-ticket TRDD-J0O8M3IP
@@ -60,3 +61,4 @@ path, and closes the ticket with an explicit status.
 ## Approval log
 
 - 2026-11-29: owner chose "Move to docs_dev/". todos.md, implementation_plan.md and docs/implementation-evidence.md (from the late orchestrator) were moved to the gitignored docs_dev/late-orchestrator/. Per the janitor session, the janitor withdraws this card itself once the tree is clean.
+- 2026-11-29T06:08:53+0100 — REFUSED by main-agent@fastedit. withdrawn by main-agent@fastedit with the janitor retract semantics, on the owner's choice and the janitor session's confirmation: condition gone: the three late-orchestrator files are in the gitignored docs_dev/ and git status is clean at 47ef5d9. If the tree stays dirty again, the janitor proposes it with a new id..

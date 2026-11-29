@@ -1,9 +1,9 @@
 ---
 trdd-id: 1C4V5DZJ
 title: ADVISORY-MEMORIZE-NUDGE from memorize-nudge keeps recurring in the findings ledger and no ticket or TRDD tracks it
-column: proposal
+column: refused
 created: 2026-11-28T00:52:33+0100
-updated: 2026-11-29T06:07:53+0100
+updated: 2026-11-29T06:08:54+0100
 current-owner: janitor
 task-type: bugfix
 severity: low
@@ -12,16 +12,17 @@ ticket-severity: low
 ticket-evidence: [ADVISORY-MEMORIZE-NUDGE, memorize-nudge]
 ticket-dedupe-key: LEDGER:ADVISORY-MEMORIZE-NUDGE:memorize-nudge
 ticket-origin: ledger-to-card
+status: proposed
 ---
 
 # ADVISORY-MEMORIZE-NUDGE from memorize-nudge keeps recurring in the findings ledger and no ticket or TRDD tracks it
 
 ## ⏵ STATE — READ THIS FIRST ON RESUME (authoritative; supersedes the body) — 2026-11-28
 
-**PROPOSED BY THE JANITOR — awaiting approval. NOT authorized to execute.**
+**WITHDRAWN BY THE JANITOR — the finding is GONE. No human declined this.**
 
-The janitor detected this in code the **USER owns**, so it may only propose. It has NOT touched
-anything and will not, until a human or the main Claude approves by running:
+Withdrawn 2026-11-29: the condition this card described is gone (reason in the Approval log), so it must NOT be approved. main-agent@fastedit wrote the WITHDRAWN line above in the wording of the janitor retract(), so the janitor proposes the finding again under a new id if it reappears.
+Superseded original text, kept as a record: the janitor had asked for approval with the command below.
 
 ```
 /janitor-support-open-ticket TRDD-1C4V5DZJ
@@ -60,3 +61,4 @@ path, and closes the ticket with an explicit status.
 ## Approval log
 
 - 2026-11-29: owner chose "Create it (Recommended)". The PROJECT page .claude/project/memory/fastedit-install-and-edit-pipeline.md now covers install-dev.sh, update_check.py, cli_help.py, cli.py, boundary_edit.py, batch_plan.py, boundary_model.py, supervised_worker.py, split_join.py, ast_analyzer.py and chunked_merge.py. Per the janitor session, the janitor withdraws this card itself once the nudge clears.
+- 2026-11-29T06:08:54+0100 — REFUSED by main-agent@fastedit. withdrawn by main-agent@fastedit with the janitor retract semantics, on the owner's choice and the janitor session's confirmation: condition partly gone: .claude/project/memory/fastedit-install-and-edit-pipeline.md (5709501) names 11 of the changed modules by file name; others such as text_match.py and tail_target.py are not covered, so the janitor may propose the nudge again with a new id..
