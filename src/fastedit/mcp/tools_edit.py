@@ -77,7 +77,7 @@ def _merge_under_model_slot(merge_callable, /, **kwargs):
 
 
 async def _maybe_append_update_notice(message: str) -> str:
-    """Append a one-line PyPI update notice to the tool response, at most
+    """Append a one-line release update notice to the tool response, at most
     once per server session. Silent on any failure."""
     global _UPDATE_NOTICE_SHOWN
     if _UPDATE_NOTICE_SHOWN:

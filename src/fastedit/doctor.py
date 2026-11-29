@@ -61,7 +61,7 @@ def _check_python(r: Report) -> None:
 
 
 def _check_package_version(r: Report) -> None:
-    from .update_check import _parse_version, get_version_info
+    from .update_check import INSTALL_COMMAND, _parse_version, get_version_info
 
     current, latest = get_version_info()
     if not current:
@@ -78,7 +78,7 @@ def _check_package_version(r: Report) -> None:
             r.add(
                 "fastedits package",
                 WARN,
-                f"{current} → {latest} available (uv tool upgrade fastedits)",
+                f"{current} → {latest} available (update: {INSTALL_COMMAND})",
             )
             return
 
