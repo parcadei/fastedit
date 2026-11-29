@@ -4,7 +4,7 @@ title: tree_sitter Language built from an int pointer is deprecated for the Dock
 column: backburner
 status: tasked
 created: 2026-11-28T20:37:23+0100
-updated: 2026-11-28T20:37:23+0100
+updated: 2026-11-29T04:46:03+0100
 current-owner: main-agent@fastedit
 created-by: main-agent@fastedit
 task-type: bugfix
@@ -15,6 +15,7 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@fastedit
 approval-datetime: 2026-11-28T20:37:23+0100
+implementation-commits: [ccbf552]
 ---
 
 # tree_sitter Language built from an int pointer is deprecated for the Dockerfile and Perl grammars
@@ -34,10 +35,14 @@ A tree-sitter release that removes int support would make `tree_sitter.Language(
 Which fix: newer grammar packages that return a capsule (not yet checked), loading Dockerfile and Perl from tree-sitter-language-pack, or converting an integer generically in `_language_from_module`. CLAUDE.md forbids a per-language branch.
 
 ## Acceptance
-- [ ] The default test tier runs with no `int argument support is deprecated` warning.
-- [ ] The two tests named under Evidence still pass.
-- [ ] Loading every installed grammar raises no DeprecationWarning.
+- [x] The default test tier runs with no `int argument support is deprecated` warning.
+- [x] The two tests named under Evidence still pass.
+- [x] Loading every installed grammar raises no DeprecationWarning.
 
 ## Approval log
 
 - 2026-11-28T20:37:23+0100 — MANDATE issued by main-agent@fastedit (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+
+## Closing evidence
+
+- 2026-11-29: fixed in ccbf552, which wraps a raw int grammar pointer in a PyCapsule before tree_sitter.Language. The default tier at 75a61c8 passed (3210 passed, 41 skipped) with no 'int argument support is deprecated' warning; its 2 warnings are SWIG import warnings. tests/test_grammar_int_pointer.py loads Dockerfile and Perl with that warning raised as an error, and get_language resolved all 37 declared languages with every warning raised as an error.
