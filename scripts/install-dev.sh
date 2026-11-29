@@ -1,38 +1,35 @@
 #!/usr/bin/env bash
 # Install the `fastedits` CLI from this fork — or revert to upstream.
 #
-# ONE installer, two forward modes:
+# ONE install shape: an EDITABLE install from a local clone.
 #
-#   default (fork)  install from the fork's git repo, pinned to --ref.
-#   --dev           install EDITABLE from this repo's working tree, so local
-#                   changes take effect without reinstalling. For development.
+#   inside a checkout  the working tree this script sits in is the install
+#                      source, so local changes take effect without
+#                      reinstalling. --ref has no effect.
+#   standalone         (curl|bash, no fastedit clone next to the script) the
+#                      installer keeps a managed clone at ~/.fastedit/src
+#                      (FASTEDIT_CLONE_DIR moves it) that tracks main, or the
+#                      branch --ref names.
+#   --revert           back to upstream fastedits from PyPI.
 #
-# How the mode is chosen:
-#   interactive (terminal on stdin): you are ASKED — "[1] local working tree
-#     (editable) [2] remote GitHub fork". A standalone copy of this script
-#     (curl|bash, no fastedit clone next to it) has no local tree to offer,
-#     so it skips the menu and installs from the fork, saying so in one line.
-#   non-interactive: no menu; --dev decides, otherwise the remote fork.
-#   --revert never shows the menu.
+# There is no source menu: where the script sits decides. --dev is a no-op
+# kept for compatibility.
 #
 # --check is the READ-ONLY axis: it prints the resolved state of this
 # machine (installed fastedits per method, the fastedit binary that wins on
 # PATH and what `fastedit --version` reports, VALID/STALE model caches, the
-# grammar pack, the local clone) plus the fork's branch state — whether the
-# ref exists on the remote, and the stale-default-branch pin note — and
+# grammar pack, the installed agent skill against its source, the local
+# clone) plus whether the ref exists on the fork remote — and
 # exits. It installs nothing, removes nothing, and needs neither npx nor a
 # working network (an unreachable remote downgrades to a warning).
 #
-# In fork mode, run from inside a clone, the ref defaults to THAT CLONE's
-# current branch (`git rev-parse --abbrev-ref HEAD`) and — on a real run —
-# is verified to exist on the fork remote (`git ls-remote --heads`, bounded)
-# before anything is touched; a missing branch aborts loudly listing the
-# remote's actual heads. An explicit --ref overrides autodetect (and skips
-# the check: it may name a tag or a sha, which --heads cannot see).
+# --check names the ref the way a real run would resolve it: an explicit
+# --ref, else the checkout's current branch, else the built-in default
+# (main). A real run never pre-checks the ref: the managed clone's git fetch
+# fails loudly on a missing branch, before anything is uninstalled.
 #
-# This fork is deliberately NOT published to PyPI (PyPI stays upstream's
-# release channel). Fork mode IS the fork's distribution mechanism: it
-# points `uv tool install` at the fork's git repo instead.
+# This fork is deliberately NOT published to PyPI: the `fastedits` name there
+# is upstream's, and this script IS the fork's distribution mechanism.
 #
 # The fork and upstream share the same PyPI name (`fastedits`) and the
 # same console-script names (fastedit, fastedit-hook, fastedit-mcp), so
@@ -53,22 +50,20 @@
 #
 # After the package is in place, the installer also installs the repo's agent
 # skill (skills/fastedit) with the Vercel skills CLI, FROM THIS CLONE'S
-# WORKING TREE — the same skill content the package ships. GitHub sources
-# (the repo shorthand and tree URLs) would resolve the fork's default branch
-# (main), which still carries the legacy claude-skill content, so the local
-# tree is the only correct source. The skill is an add-on, not the product: a
-# missing npx or a failed skill install only warns (--no-skill skips the axis
-# entirely; --revert removes the skill best-effort).
+# WORKING TREE — the same skill content the package ships — and the postflight
+# compares the installed SKILL.md with that source byte for byte. The skill is
+# an add-on, not the product: a missing npx or a failed skill install only
+# warns (--no-skill skips the axis entirely; --revert removes the skill
+# best-effort).
 set -euo pipefail
 
 FORK_URL="https://github.com/Emasoft/fastedit"
 PACKAGE="fastedits"
-REF="feat/create-file"
-# The branch people should install and land on, spelled once. The GitHub
-# DEFAULT branch (main) is stale — the repo's landing page shows old code —
-# so every user-facing one-liner (raw.githubusercontent script URL, uvx
-# direct-ref) and every pin note names THIS branch, never "main".
-INSTALLABLE_BRANCH="feat/create-file"
+# The branch people install and land on, spelled once: main, the fork's
+# GitHub default branch. Every user-facing one-liner (raw.githubusercontent
+# script URL, uvx direct-ref) and the managed clone's default ref name it.
+INSTALLABLE_BRANCH="main"
+REF="$INSTALLABLE_BRANCH"
 RAW_BASE_URL="https://raw.githubusercontent.com/Emasoft/fastedit"
 # The installer-managed editable clone for standalone runs (no local tree
 # beside this script): the ONE install shape is `uv tool install --force
@@ -100,14 +95,16 @@ NO_SKILL=0
 # success line derives from this variable, so what ran and what is reported
 # cannot disagree.
 SKILL_AGENT="claude-code"
-# DEV=1 installs editable from this repo's working tree instead of the fork's
-# git URL. It is set by --dev, or by picking [1] in the source menu. REPO_ROOT
-# is resolved unconditionally (this script's parent directory) because the
-# menu needs to know whether a local fastedit tree EXISTS (pyproject.toml
-# beside the script) — but it is only VALIDATED when DEV resolves to 1, so a
-# downloaded copy of this script run without --dev never depends on where it
-# happens to sit.
-# DEPRECATED: no-op since the one-install-shape conversion (--dev accepted for compatibility).
+# Where `npx skills add <dir> -g -a claude-code -y` puts the skill: a real
+# copy that replaces an older one (measured 2026-11-29 in a sandbox HOME
+# seeded with a stale copy). The postflight and --check compare its SKILL.md
+# with the source byte for byte. It is the claude-code target's directory, so
+# it changes together with SKILL_AGENT.
+SKILL_INSTALL_DIR="${HOME}/.claude/skills/fastedit"
+# DEV=1 records that --dev was passed. It has been a no-op since every install
+# became an editable install from a local clone; the run only says so. REPO_ROOT
+# and HAVE_LOCAL_TREE are set below: a checkout beside the script is the
+# install source.
 DEV=0
 REPO_ROOT=""
 HAVE_LOCAL_TREE=0
@@ -134,8 +131,8 @@ MODELS_DIR="${HOME}/.cache/fastedit/models"
 # must still abort the script.
 TOLERABLE_UNINSTALL_RE='not installed|nothing to uninstall|externally-managed-environment'
 
-# ONE line stating the platform mapping — the single source used by both
-# usage() and the source menu, so the two surfaces cannot drift apart.
+# ONE line stating the platform mapping — the single source usage() prints,
+# so the mapping is spelled in one place.
 platform_line() {
   printf '%s\n' "Platforms: Darwin/arm64 -> mlx (model mlx-8bit); Linux with NVIDIA -> vllm (model bf16); anything else -> mcp only; Windows: run this script under Git Bash/WSL (bash required, no native path)"
 }
@@ -149,10 +146,10 @@ Usage: install-dev.sh [--dev] [--ref REF] [--extras LIST] [--all-grammars yes|no
                  nothing. Prints the installed fastedits (uv tool / pipx / pip),
                  the fastedit binary that wins on PATH and what its
                  `fastedit --version` reports, the model caches (VALID/STALE),
-                 the grammar pack, and — from the fork remote — whether the
-                 installable branch exists and the pin note for the stale
-                 default branch. Needs no npx; works offline (an unreachable
-                 remote is a warning, not a failure).
+                 the grammar pack, whether the installed agent skill matches
+                 its source, and — from the fork remote — whether the
+                 installable branch exists. Needs no npx; works offline (an
+                 unreachable remote is a warning, not a failure).
 
   --dev          Accepted for compatibility, no longer needed: EVERY install
                  is now an editable install from a local clone (a checkout
@@ -163,7 +160,7 @@ Usage: install-dev.sh [--dev] [--ref REF] [--extras LIST] [--all-grammars yes|no
                  FASTEDIT_CLONE_DIR). No effect when running from inside a
                  checkout (the working tree is the install source). Without
                  --ref the managed clone tracks the built-in default
-                 (feat/create-file).
+                 (main).
   --extras LIST  Comma-separated extras. DEFAULT: every extra this platform
                  can install (mlx,mcp on Apple Silicon; vllm,mcp on Linux with
                  an NVIDIA driver; mcp elsewhere). Pass --extras "" for none --
@@ -182,9 +179,9 @@ Usage: install-dev.sh [--dev] [--ref REF] [--extras LIST] [--all-grammars yes|no
                  (best-effort; skipped when npx is missing or --no-skill
                  was passed). Never asks about grammars and never
                  installs them.
-  --no-model     Skip downloading the merge model (~3 GB). The stale
-                 model-cache cleanup below still runs. Ignored with
-                 --revert, which never touches the model.
+  --no-model     Skip downloading the merge model (1.8 GB for mlx-8bit).
+                 The stale model-cache cleanup below still runs. Ignored
+                 with --revert, which never touches the model.
   --dry-run      Print the commands that would run; execute nothing
                  (model caches are reported, never removed)
   -h, --help     Show this help
@@ -215,20 +212,21 @@ Agent skill: after the package install, the script also installs the agent
 skill with the Vercel skills CLI, from the SAME clone the package comes from
 (the checkout, or the managed clone on a standalone run):
   npx --yes skills add <install_source>/skills/fastedit -g -a claude-code -y
-(global, non-interactive, claude-code target; the path IS the skill, and
---ref never affects it — no GitHub source is involved, because the repo
-shorthand and tree URLs would resolve the fork's default branch (main),
-which still carries the legacy claude-skill content). A missing npx prints a
-one-line manual-install note and a failed install only warns — neither ever
-fails the installer. The postflight reports the axis truthfully:
- "agent skill: installed (claude-code, global)" / "agent skill: NOT FOUND
-(see warnings above)" / "agent skill: skipped (...)". --revert removes the
-skill best-effort with "npx --yes skills remove fastedit -g -y".
+(global, non-interactive, claude-code target; the path IS the skill, so the
+installed skill always matches the installed package, and --ref never affects
+it). A missing npx prints a one-line manual-install note and a failed install
+only warns — neither ever fails the installer. The postflight compares the
+installed ~/.claude/skills/fastedit/SKILL.md with the source byte for byte
+and reports "agent skill: installed (claude-code, global), identical to
+<source>" / "agent skill: NOT CURRENT (see warnings above)" / "agent skill:
+NOT FOUND (see warnings above)" / "agent skill: skipped (...)". --revert
+removes the skill best-effort with "npx --yes skills remove fastedit -g -y".
 
-Installable branch: the fork's GitHub DEFAULT branch (main) is stale — the
-repo's landing page shows old code — so the installable branch is
-feat/create-file, the branch the managed clone tracks. The uvx one-liner and
-the raw.githubusercontent script URL pin it explicitly; a successful install
+Not on PyPI: this is an independent fork. The fastedits package on PyPI is
+upstream's, so `pip install fastedits` or `uv tool install fastedits`
+installs upstream, not this fork. Install and update with this script
+(re-running it updates the managed clone and the install) or with the uvx
+one-liner; both track main, the fork's default branch. A successful install
 prints both from-scratch one-liners plus a `fastedit --version` verification
 hint in its footer.
 EOF
@@ -324,11 +322,9 @@ if ! command -v uv >/dev/null 2>&1; then
   exit 1
 fi
 
-# Resolve the script's own repo root unconditionally: the source menu (and the
-# branch autodetect below) need to know whether a local fastedit tree EXISTS
-# (pyproject.toml beside this script), not just --dev. Validation stays with
-# DEV -- a downloaded copy of this script run without --dev must not abort
-# just because of where it happens to sit.
+# Resolve the script's own repo root unconditionally: the install source (this
+# checkout, or the managed clone) and --check both depend on whether a local
+# fastedit tree EXISTS (pyproject.toml beside this script).
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 if [[ -f "${REPO_ROOT}/pyproject.toml" ]]; then
   HAVE_LOCAL_TREE=1
@@ -637,7 +633,7 @@ detect_model_caches() {
 }
 
 # Act on what detect_model_caches reported: keep VALID caches (they are
-# shared between fork and upstream -- deleting them would cost a ~3 GB
+# shared between fork and upstream -- deleting them would cost a multi-GB
 # re-download for nothing), remove STALE ones so the next pull reinstalls
 # cleanly. --revert keeps EVERY cache (existing contract: revert never
 # touches model weights). Like every prompt in this script, the question is
@@ -797,17 +793,14 @@ pull_model() {
 
 # The agent skill ships in the clone this installer resolves (INSTALL_SOURCE)
 # under skills/fastedit and is installed with the Vercel skills CLI (`npx
-# skills`) FROM THAT LOCAL TREE — never from a GitHub source. The fork's
-# default branch (main) still carries the legacy claude-skill/SKILL.md, so the
-# repo shorthand installs the WRONG content,
-# and the tree-URL form fails outright in non-TTY mode (both measured). The
-# installer always runs from a clone, and skills/fastedit is the very skill
-# the package is built from, so the local tree needs no branch pin at all
-# (--ref stays a package-only concern). The whole axis is optional by
-# contract, exactly like the optional backend install: a missing npx, a
-# missing local tree, or a failed install only warns, and none of them ever
-# aborts the run — a skill must never be the reason this machine ends up
-# without fastedit.
+# skills`) FROM THAT LOCAL TREE, so the installed skill is always the one the
+# installed package was built from. A GitHub source could name another
+# revision than the clone, and its tree-URL form fails outright in non-TTY
+# mode (measured), so the local tree needs no branch pin at all (--ref stays a
+# package-only concern). The whole axis is optional by contract, exactly like
+# the optional backend install: a missing npx, a missing local tree, or a
+# failed install only warns, and none of them ever aborts the run — a skill
+# must never be the reason this machine ends up without fastedit.
 skill_source_dir() {
   printf '%s' "${INSTALL_SOURCE}/skills/fastedit"
 }
@@ -986,10 +979,12 @@ verify_grammars() {
 
 # The skill axis of the postflight, reported as honestly as the grammar axis:
 # what was actually verified on this machine, never what we hope happened.
-# The listing is bounded (npx can be slow cold) and digested to ONE line
-# either way — a full `skills list` dump would bury the one fact the reader
-# needs. Real runs only: the listing is a live npx call and a dry run must
-# stay hermetic.
+# Two checks. The bounded `skills list` is digested to ONE line, because a
+# full dump would bury the one fact the reader needs. Then the installed
+# SKILL.md is compared byte for byte with the source the add was given: a
+# listing proves that a skill named fastedit exists, not that it holds this
+# release's content (an older copy lists the same). Real runs only: the
+# listing is a live npx call and a dry run must stay hermetic.
 verify_agent_skill() {
   if [[ "$NO_SKILL" -eq 1 ]]; then
     echo "agent skill: skipped (--no-skill)"
@@ -1011,16 +1006,30 @@ verify_agent_skill() {
     echo "agent skill: NOT FOUND (see warnings above)"
     return 0
   fi
-  echo "agent skill: installed (${SKILL_AGENT}, global)"
+  local src dst
+  src="$(skill_source_dir)/SKILL.md"
+  dst="${SKILL_INSTALL_DIR}/SKILL.md"
+  if [[ ! -f "$dst" ]]; then
+    echo "warning: 'npx skills list -g' lists fastedit, but ${dst} does not exist." >&2
+    echo "agent skill: NOT FOUND (see warnings above)"
+    return 0
+  fi
+  if ! cmp -s "$src" "$dst"; then
+    echo "warning: the installed skill ${dst} differs from ${src}." >&2
+    echo "warning: re-run the installer, or run: npx --yes skills add $(skill_source_dir) -g -a ${SKILL_AGENT} -y" >&2
+    echo "agent skill: NOT CURRENT (see warnings above)"
+    return 0
+  fi
+  echo "agent skill: installed (${SKILL_AGENT}, global), identical to ${src}"
 }
 
 # ---------------------------------------------------------------------------
 # --check: the read-only state report
 # ---------------------------------------------------------------------------
 
-# The exact from-scratch one-liners and the stale-branch pin note. ONE
-# function, because the footer of a successful install (print_success_footer)
-# and the --check report must show the same commands — two copies would drift.
+# The exact from-scratch one-liners and the install note. ONE function each,
+# because the footer of a successful install (print_success_footer) and the
+# --check report must show the same commands — two copies would drift.
 print_from_scratch_one_liners() {
   cat <<EOF
   uvx --from 'fastedits[mcp] @ git+${FORK_URL}@${INSTALLABLE_BRANCH}' fastedit --help
@@ -1028,10 +1037,10 @@ print_from_scratch_one_liners() {
 EOF
 }
 
-print_branch_pin_note() {
+print_install_note() {
   cat <<EOF
-note: the fork's GitHub landing page shows the stale default branch (main);
-note: the installable branch is ${INSTALLABLE_BRANCH} — the one-liners above pin it.
+note: this fork is not on PyPI — the fastedits package there is upstream's;
+note: install and update only with the one-liners above (they track ${INSTALLABLE_BRANCH}).
 note: verify after installing: fastedit --version
 EOF
 }
@@ -1188,6 +1197,24 @@ PYHUB
   fi
   echo ""
 
+  echo "== agent skill (${SKILL_AGENT}, global) =="
+  local skill_src
+  if [[ "$HAVE_LOCAL_TREE" -eq 1 ]]; then
+    skill_src="${REPO_ROOT}/skills/fastedit/SKILL.md"
+  else
+    skill_src="${CLONE_DIR}/skills/fastedit/SKILL.md"
+  fi
+  if [[ ! -f "${SKILL_INSTALL_DIR}/SKILL.md" ]]; then
+    echo "  installed: none (${SKILL_INSTALL_DIR}/SKILL.md is absent)"
+  elif [[ ! -f "$skill_src" ]]; then
+    echo "  installed: ${SKILL_INSTALL_DIR}/SKILL.md (no source at ${skill_src} to compare with)"
+  elif cmp -s "$skill_src" "${SKILL_INSTALL_DIR}/SKILL.md"; then
+    echo "  installed: ${SKILL_INSTALL_DIR}/SKILL.md (current: identical to ${skill_src})"
+  else
+    echo "  installed: ${SKILL_INSTALL_DIR}/SKILL.md (NOT CURRENT: differs from ${skill_src}; re-run the installer)"
+  fi
+  echo ""
+
   echo "== local clone =="
   if [[ "$HAVE_LOCAL_TREE" -eq 1 ]]; then
     echo "  local clone: ${REPO_ROOT}"
@@ -1205,7 +1232,6 @@ PYHUB
   echo ""
 
   echo "== fork remote (${FORK_URL}) =="
-  echo "  default branch on GitHub: main (stale — the landing page shows old code)"
   local heads status=0
   heads="$(run_bounded 20 git ls-remote --heads "$FORK_URL" 2>/dev/null)" || status=$?
   if [[ "$status" -ne 0 ]]; then
@@ -1223,7 +1249,7 @@ PYHUB
   echo "== install from scratch (no clone needed) =="
   print_from_scratch_one_liners
   echo ""
-  print_branch_pin_note
+  print_install_note
 }
 
 # The footer of a SUCCESSFUL real install: the from-scratch one-liners for
@@ -1236,18 +1262,18 @@ print_success_footer() {
   echo "Install from scratch on another machine (no clone needed):"
   print_from_scratch_one_liners
   echo ""
-  print_branch_pin_note
+  print_install_note
 }
 
 # ---------------------------------------------------------------------------
-# Mode resolution, branch autodetect, preflight detection
+# Mode resolution, the --check ref, preflight detection
 # ---------------------------------------------------------------------------
 
-# --check exits before ANY mutating or validating surface: no source menu, no
-# remote-ref verification abort, no prompts. The ref matters to the report
-# only as the name it verifies, so --check resolves it from the same inputs
-# the real run would (explicit --ref, else the local clone's branch, else the
-# built-in default) without the forward install's autodetect line.
+# --check exits before ANY mutating surface: no clone, no fetch, no prompts.
+# The ref matters to the report only as the name it verifies, so --check
+# resolves it from the same inputs a real run names (explicit --ref, else the
+# checkout's current branch, else the built-in default) and prints no
+# resolution line of its own.
 if [[ "$CHECK_ONLY" -eq 1 ]]; then
   if [[ "$REF_SET" -eq 0 && "$HAVE_LOCAL_TREE" -eq 1 ]]; then
     detected_ref="$(run_bounded 10 git -C "$REPO_ROOT" rev-parse --abbrev-ref HEAD 2>/dev/null || true)"

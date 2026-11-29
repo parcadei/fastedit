@@ -11,7 +11,7 @@ removed), the all-grammars prompt/flag, the agent-skill install (Vercel
 skills CLI, sourced from the SAME clone the package comes from), the revert
 path (which removes the default managed clone), the dry-run transcript, the
 --check read-only state report, and the successful-install footer (the
-from-scratch one-liners plus the stale-main branch pin note), all through
+from-scratch one-liners plus the install note), all through
 the script's real CLI.
 """
 
@@ -30,10 +30,9 @@ import pytest
 SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "install-dev.sh"
 REPO_ROOT = SCRIPT.parent.parent
 FORK_URL = "https://github.com/Emasoft/fastedit"
-# The fork's INSTALLABLE branch: the GitHub default branch (main) is stale,
-# so the raw-script URL, the uvx one-liner and the branch-pin note all pin
-# THIS branch, never the default.
-INSTALLABLE_BRANCH = "feat/create-file"
+# The fork's INSTALLABLE branch: its default branch on GitHub, the one every
+# user-facing one-liner and the managed clone track.
+INSTALLABLE_BRANCH = "main"
 
 
 def run(*args: str, env_extra: dict | None = None, script: Path = SCRIPT) -> subprocess.CompletedProcess[str]:
@@ -184,7 +183,10 @@ def _run_with_pty_stdin(feed: bytes, *args: str) -> subprocess.CompletedProcess[
 
 
 def _stub_toolchain(
-    tmp_path: Path, with_npx: bool = True, npx_add_fails: bool = False
+    tmp_path: Path,
+    with_npx: bool = True,
+    npx_add_fails: bool = False,
+    npx_add_writes_stale: bool = False,
 ) -> dict[str, str]:
     """A fake uv/pipx/pip3/fastedit/npx PATH so a REAL (non-dry-run) installer
     run can be exercised hermetically.
@@ -193,8 +195,11 @@ def _stub_toolchain(
     nothing installed, so a real run touches nothing outside the HOME the test
     hands it (where the model-cache dirs live). The fastedit stub prints the
     fork subcommand names on --help so the postflight verification passes. The
-    npx stub answers `skills add` with success and `skills list -g` with an
-    installed fastedit skill, so the agent-skill axis is hermetic too;
+    npx stub answers `skills add` with success, copying "<dir>/SKILL.md" to
+    "$HOME/.claude/skills/fastedit/SKILL.md" the way the real skills CLI does
+    (npx_add_writes_stale writes the single line "stale skill copy" there
+    instead, a differing older copy), and `skills list -g` with an installed
+    fastedit skill, so the agent-skill axis is hermetic too;
     with_npx=False drops it entirely to test the npx-missing path (PATH keeps
     only /usr/bin:/bin beyond the stubs, where no node lives on this machine),
     and npx_add_fails makes `skills add` exit non-zero with `skills list -g`
@@ -242,7 +247,18 @@ def _stub_toolchain(
             add_body = "  echo 'error: skills add failed (stub)' >&2\n  exit 1\n"
             list_body = "  exit 0\n"
         else:
-            add_body = "  exit 0\n"
+            # Like the real skills CLI, `skills add <dir>` leaves a copy of
+            # <dir>/SKILL.md under the claude-code global skills dir; $4 is
+            # <dir>. npx_add_writes_stale leaves an older, differing copy.
+            if npx_add_writes_stale:
+                copy_cmd = "  echo 'stale skill copy' > \"$HOME/.claude/skills/fastedit/SKILL.md\"\n"
+            else:
+                copy_cmd = "  cp \"$4/SKILL.md\" \"$HOME/.claude/skills/fastedit/SKILL.md\"\n"
+            add_body = (
+                '  mkdir -p "$HOME/.claude/skills/fastedit"\n'
+                + copy_cmd
+                + "  exit 0\n"
+            )
             list_body = '  echo "  fastedit   (agent skill, global)"\n  exit 0\n'
         (fake / "npx").write_text(
             "#!/bin/bash\n"
@@ -513,8 +529,8 @@ class TestManagedCloneStandalone:
         result = run("--dry-run", "--no-model", env_extra=env, script=script_copy)
         assert result.returncode == 0, result.stderr
         expected = f"{tmp_path}/mc-dry-home/.fastedit/src"
-        assert f"no fastedit clone here — cloning into {expected} (branch feat/create-file)..." in result.stdout
-        assert f"+ git clone --branch feat/create-file {FORK_URL} {expected}" in result.stdout
+        assert f"no fastedit clone here — cloning into {expected} (branch {INSTALLABLE_BRANCH})..." in result.stdout
+        assert f"+ git clone --branch {INSTALLABLE_BRANCH} {FORK_URL} {expected}" in result.stdout
         # Dry-run purity: no git ran, nothing was cloned.
         assert _git_invocations(tmp_path) == []
         assert not Path(expected).exists()
@@ -527,9 +543,9 @@ class TestManagedCloneStandalone:
         assert result.returncode == 0, result.stderr
         home = tmp_path / "mc-clone-home"
         expected = f"{home}/.fastedit/src"
-        assert f"no fastedit clone here — cloning into {expected} (branch feat/create-file)..." in result.stdout
+        assert f"no fastedit clone here — cloning into {expected} (branch {INSTALLABLE_BRANCH})..." in result.stdout
         invocations = _git_invocations(tmp_path)
-        assert invocations == [["clone", "--branch", "feat/create-file", FORK_URL, expected]]
+        assert invocations == [["clone", "--branch", INSTALLABLE_BRANCH, FORK_URL, expected]]
 
     def test_real_run_updates_an_existing_managed_clone(self, tmp_path: Path) -> None:
         """An existing managed clone is fetched, checked out and hard-reset to
@@ -544,7 +560,7 @@ class TestManagedCloneStandalone:
         env = {**_stub_toolchain(tmp_path), "HOME": str(home)}
         result = run("--no-model", env_extra=env, script=script_copy)
         assert result.returncode == 0, result.stderr
-        assert "managed clone updated to origin/feat/create-file (" in result.stdout
+        assert f"managed clone updated to origin/{INSTALLABLE_BRANCH} (" in result.stdout
         assert str(clone) in result.stdout
         # The update steps, in order: a dirtiness probe (status --porcelain),
         # fetch, checkout, reset --hard, then the sha lookup for the "managed
@@ -553,10 +569,10 @@ class TestManagedCloneStandalone:
         # is origin/<ref>, never a local ref.
         invocations = _git_invocations(tmp_path)
         assert [inv[2] for inv in invocations] == ["status", "fetch", "checkout", "reset", "rev-parse"]
-        assert invocations[1] == ["-C", str(clone), "fetch", "origin", "feat/create-file"]
-        assert invocations[2] == ["-C", str(clone), "checkout", "feat/create-file"]
+        assert invocations[1] == ["-C", str(clone), "fetch", "origin", INSTALLABLE_BRANCH]
+        assert invocations[2] == ["-C", str(clone), "checkout", INSTALLABLE_BRANCH]
         assert invocations[3][:4] == ["-C", str(clone), "reset", "--hard"]
-        assert invocations[3][4] == "origin/feat/create-file"
+        assert invocations[3][4] == f"origin/{INSTALLABLE_BRANCH}"
         assert invocations[4][2] == "rev-parse"
 
     def test_dirty_override_clone_is_refused_with_exit_1(self, tmp_path: Path) -> None:
@@ -893,13 +909,12 @@ class TestInstallDevRevert:
 class TestAgentSkillInstall:
     """The agent-skill axis: installed with the Vercel skills CLI from the
     SAME clone the package comes from (this checkout, or the managed clone on
-    a standalone run) — never from a GitHub tree URL or the repo shorthand.
-    Both GitHub forms resolve the fork's DEFAULT branch (main), which still
-    carries the legacy claude-skill content, and the tree-URL form fails
-    outright in non-TTY mode; the local tree is the locally-verified install
-    shape. Failure-tolerant exactly like the optional backend install -- a
-    skill failure must never leave this machine without fastedit, and the
-    postflight reports what actually happened.
+    a standalone run) — never from a GitHub tree URL or the repo shorthand,
+    which could name another revision than the clone (and the tree-URL form
+    fails outright in non-TTY mode). The postflight compares the installed
+    SKILL.md with the source byte for byte. Failure-tolerant exactly like the
+    optional backend install -- a skill failure must never leave this machine
+    without fastedit, and the postflight reports what actually happened.
     """
 
     SKILL_SOURCE_DIR = f"{REPO_ROOT}/skills/fastedit"
@@ -973,7 +988,8 @@ class TestAgentSkillInstall:
         assert "/tree/" not in result.stdout
 
     def test_real_run_installs_and_reports_the_skill(self, tmp_path: Path) -> None:
-        """Real run with a stubbed toolchain: the add runs, the postflight reports installed."""
+        """Real run with a stubbed toolchain: the add runs, the postflight reports
+        installed and identical to the source, and the installed bytes match it."""
         home = tmp_path / "skill-home"
         home.mkdir()
         env = {**_stub_toolchain(tmp_path), "HOME": str(home)}
@@ -981,6 +997,9 @@ class TestAgentSkillInstall:
         assert result.returncode == 0, result.stderr
         assert "installed: agent skill" in result.stdout
         assert "agent skill: installed (claude-code, global)" in result.stdout
+        assert "identical to" in result.stdout
+        installed = home / ".claude" / "skills" / "fastedit" / "SKILL.md"
+        assert installed.read_bytes() == (REPO_ROOT / "skills" / "fastedit" / "SKILL.md").read_bytes()
 
     def test_postflight_reports_the_targeted_agent_id(self) -> None:
         """The installer targets exactly ONE agent, spelled in the agent-id
@@ -1030,6 +1049,19 @@ class TestAgentSkillInstall:
         # The package itself still landed: the fork postflight passed.
         assert "verified: fastedit at" in result.stdout
 
+    def test_stale_skill_copy_is_reported_not_current(self, tmp_path: Path) -> None:
+        """If the skills CLI leaves a copy that differs from the source, the
+        postflight must say NOT CURRENT and warn — never report it installed —
+        while the installer itself still exits 0."""
+        home = tmp_path / "staleskill-home"
+        home.mkdir()
+        env = {**_stub_toolchain(tmp_path, npx_add_writes_stale=True), "HOME": str(home)}
+        result = run("--ref", "feat/create-file", "--no-model", env_extra=env)
+        assert result.returncode == 0, result.stderr
+        assert "agent skill: NOT CURRENT (see warnings above)" in result.stdout
+        assert "differs from" in result.stderr
+        assert "agent skill: installed" not in result.stdout
+
 
 class TestInstallDevArgumentValidation:
     def test_unknown_flag_exits_non_zero(self) -> None:
@@ -1062,8 +1094,8 @@ class TestCheckMode:
         """--check is a no-npx surface: the stub toolchain minus npx must not warn.
 
         Asserted on the report's actual npx surfaces (warnings, the skills CLI
-        invocation, the agent-skill axis) rather than the bare substring: the
-        binary's PATH is echoed in the report and test directory names can
+        invocation) rather than the bare substring: the binary's PATH is
+        echoed in the report and test directory names can
         legitimately contain "npx".
         """
         home = tmp_path / "check-home"
@@ -1074,8 +1106,10 @@ class TestCheckMode:
         out = result.stdout + result.stderr
         assert "npx not found" not in out
         assert "npx --yes" not in out
-        assert "agent skill" not in out
-        assert "skills" not in out
+        # The skill section reads the installed file directly, so it is present
+        # without npx; only an npx INVOCATION would be a failure.
+        assert "skills add" not in out
+        assert "skills list" not in out
 
     def test_check_survives_a_remote_that_answers_nothing(self, tmp_path: Path) -> None:
         """A fork remote that cannot be probed never fails --check.
@@ -1154,16 +1188,16 @@ class TestCheckMode:
         assert "would remove" not in out
         assert valid.exists() and stale.exists()
 
-    def test_check_reports_local_clone_state_and_pin_line(self) -> None:
-        """A run from inside this clone names the local tree and the installable branch."""
+    def test_check_reports_local_clone_state_and_install_note(self) -> None:
+        """A run from inside this clone names the local tree and the install note."""
         result = run("--check")
         assert result.returncode == 0, result.stderr
         out = result.stdout
         assert f"local clone: {REPO_ROOT}" in out
-        # The stale-main pin note: names the stale default branch AND the
-        # installable one, in the same wording the success footer uses.
-        assert "stale default branch (main)" in out
-        assert f"the installable branch is {INSTALLABLE_BRANCH}" in out
+        # The install note: says the fork is not on PyPI and names the branch
+        # the one-liners track, in the same wording the success footer uses.
+        assert "this fork is not on PyPI" in out
+        assert f"they track {INSTALLABLE_BRANCH}" in out
 
     def test_check_reports_grammars_via_the_tool_python(self, tmp_path: Path) -> None:
         """The grammar axis probes the tool env's own python, exactly like the postflight."""
@@ -1225,7 +1259,7 @@ class TestCheckMode:
         assert "fastedit --version: (did not answer)" in result.stdout
 
     def test_check_resolves_the_real_fork_state(self) -> None:
-        """The one live-integration assertion: this branch IS installable from the fork."""
+        """The one live-integration assertion: the installable branch exists on the fork."""
         result = run("--check")
         assert result.returncode == 0, result.stderr
         out = result.stdout
@@ -1238,10 +1272,33 @@ class TestCheckMode:
         assert result.returncode != 0
         assert "--dry-run" in result.stderr
 
+    def test_check_reports_the_installed_skill_against_its_source(self, tmp_path: Path) -> None:
+        """The agent-skill section names the installed SKILL.md and says whether
+        it is byte-identical to the source: absent, identical, or differing."""
+        home = tmp_path / "check-skill-home"
+        home.mkdir()
+        env = {**_stub_toolchain(tmp_path, with_npx=False), "HOME": str(home)}
+        installed = home / ".claude" / "skills" / "fastedit" / "SKILL.md"
+
+        result = run("--check", env_extra=env)
+        assert result.returncode == 0, result.stderr
+        assert "installed: none" in result.stdout
+
+        installed.parent.mkdir(parents=True)
+        shutil.copyfile(REPO_ROOT / "skills" / "fastedit" / "SKILL.md", installed)
+        result = run("--check", env_extra=env)
+        assert result.returncode == 0, result.stderr
+        assert "(current: identical to" in result.stdout
+
+        installed.write_text("stale skill copy\n", encoding="utf-8")
+        result = run("--check", env_extra=env)
+        assert result.returncode == 0, result.stderr
+        assert "NOT CURRENT" in result.stdout
+
 
 class TestSuccessFooter:
     """The footer a SUCCESSFUL real install prints: the from-scratch one-liners
-    and the stale-main pin note. Hermetic via the stubbed toolchain."""
+    and the install note. Hermetic via the stubbed toolchain."""
 
     def test_real_run_prints_the_uvx_one_liner(self, tmp_path: Path) -> None:
         home = tmp_path / "footer-home"
@@ -1269,15 +1326,16 @@ class TestSuccessFooter:
         assert result.returncode == 0, result.stderr
         assert "fastedit --version" in result.stdout
 
-    def test_real_run_prints_the_branch_pin_note(self, tmp_path: Path) -> None:
-        """The stale-main warning names the default branch AND the installable one."""
+    def test_real_run_prints_the_install_note(self, tmp_path: Path) -> None:
+        """The install note says the fork is not on PyPI and which branch the
+        one-liners track."""
         home = tmp_path / "footer-home"
         home.mkdir()
         env = {**_stub_toolchain(tmp_path), "HOME": str(home)}
         result = run("--ref", "feat/create-file", "--no-model", env_extra=env)
         assert result.returncode == 0, result.stderr
-        assert "GitHub landing page shows the stale default branch (main)" in result.stdout
-        assert f"installable branch is {INSTALLABLE_BRANCH}" in result.stdout
+        assert "this fork is not on PyPI" in result.stdout
+        assert f"they track {INSTALLABLE_BRANCH}" in result.stdout
 
     def test_footer_is_suppressed_in_check_mode(self, tmp_path: Path) -> None:
         """--check shows the one-liners under its own report header, but never
