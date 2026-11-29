@@ -27,3 +27,16 @@ builds_dev/
 _dev_smoke/
 .scratch/
 .pytest-tmp/
+
+# Private file classes (janitor gitignore-coverage, 2026-11-29): credentials, keys
+# and logs must never be committed to this public repository. The golden PEM is a
+# public test certificate that the PEM grammar tests read, so it stays tracked.
+.env
+.env.*
+id_rsa*
+*.pem
+!tests/golden/pem/original.pem
+*.key
+node_modules/
+*.log
+/.trashcan/
