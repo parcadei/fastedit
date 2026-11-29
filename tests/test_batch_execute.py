@@ -85,10 +85,11 @@ def test_cancel_marker(tmp_path):
     assert (root / "x.txt").read_text() == "old"
 
 
-def test_append_is_refused_by_plan(tmp_path):
+def test_append_without_generator_is_planned_hermetically(tmp_path):
+    """A plan with no injected generator stages the hermetic append (TRDD-2DHO00TW)."""
     root = tmp_path / "root"
     root.mkdir(); (root / "x.txt").write_text("old")
     job = load_manifest({"version":1,"root":str(root),"include":["*.txt"],"exclude":[],"operations":[{"kind":"append","content":"x"}]})
     p = create_plan(job, tmp_path / "job")
-    assert run_batch(p, root)["refused"] == 1
-    assert (root / "x.txt").read_text() == "old"
+    assert run_batch(p, root)["applied"] == 1
+    assert (root / "x.txt").read_text() == "old\nx"

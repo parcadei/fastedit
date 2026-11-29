@@ -26,13 +26,20 @@ def _run(monkeypatch, capsys, *argv: str) -> tuple[int, str, str]:
 
 @pytest.fixture(autouse=True)
 def _no_model(monkeypatch):
-    """No model is configured and any model-worker call fails the test."""
+    """No model is configured for any test in this file."""
     monkeypatch.delenv("FASTEDIT_MODEL_PATH", raising=False)
 
-    def forbidden(*args, **kwargs):
-        raise AssertionError("append/prepend must not call the model worker")
 
-    monkeypatch.setattr("fastedit.inference.boundary_edit.supervised_call", forbidden)
+def test_boundary_path_has_no_model_worker():
+    """append/prepend cannot reach a model: the worker modules are gone (TRDD-2DHO00TW)."""
+    import importlib.util
+
+    from fastedit.inference import boundary_edit
+
+    assert not hasattr(boundary_edit, "_model_candidate")
+    assert not hasattr(boundary_edit, "supervised_call")
+    for gone in ("boundary_model", "supervised_worker", "boundary_merge", "boundary_transport"):
+        assert importlib.util.find_spec(f"fastedit.inference.{gone}") is None, gone
 
 
 @pytest.fixture(autouse=True)

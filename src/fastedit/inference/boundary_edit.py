@@ -12,10 +12,7 @@ from ..resource_hub import acquire_heavy_slot_for_path
 from ..split_join import split_lines_keepends
 from ..stream_commit import commit_insertion
 from .append_plan import BoundaryEditPlan, plan_boundary_file
-from .boundary_model import model_worker
 from .boundary_normalize import normalize_boundary_payload
-from .boundary_transport import protect_existing_whitespace
-from .supervised_worker import supervised_call
 
 
 @dataclass(frozen=True, slots=True)
@@ -111,44 +108,6 @@ def _expected_insert(plan: BoundaryEditPlan) -> bytes:
             payload = payload[:-len(eol)]
         return prefix + payload
     return payload + (eol if plan.source_size else b"")
-
-
-def _model_candidate(plan: BoundaryEditPlan, diagnostic: str | None, model_path: str, cache_dir: str,
-                     timeout_s: float, max_input_tokens: int, reserve_output_tokens: int) -> bytes:
-    context_bytes = plan.input_context
-    local_offset = plan.insertion_offset - plan.context_offset
-    expected = _expected_insert(plan)
-    prefix, suffix, restore_whitespace = protect_existing_whitespace(
-        context_bytes[:local_offset], context_bytes[local_offset:], expected
-    )
-    snippet_bytes = prefix + expected + suffix
-    transport_codec = (
-        "utf-8-sig" if plan.encoding == "utf-8-sig" and plan.context_offset == 0
-        else "utf-8" if plan.encoding == "utf-8-sig"
-        else plan.encoding
-    )
-    context = (prefix + suffix).decode(transport_codec)
-    snippet = snippet_bytes.decode(transport_codec)
-    request = {
-        "original_context": context, "snippet": snippet, "language": None,
-        "model_path": model_path, "cache_dir": cache_dir,
-        "max_input_tokens": max_input_tokens, "reserve_output_tokens": reserve_output_tokens,
-        "max_new_tokens": reserve_output_tokens,
-    }
-    response = supervised_call(model_worker, request, timeout_s=timeout_s, max_response_bytes=8 * 1024 * 1024)
-    merged = response.get("merged_code")
-    if not isinstance(merged, str):
-        raise TypeError("model worker returned no merged_code")
-    if (plan.context_offset + len(context_bytes) == plan.source_size and plan.final_newline
-            and not merged.endswith(("\n", "\r"))):
-        merged += plan.eol
-    encoding = "utf-8" if plan.encoding == "utf-8-sig" else plan.encoding
-    encoded = merged.encode(encoding)
-    if plan.encoding == "utf-8-sig" and plan.context_offset == 0:
-        if merged.startswith("\ufeff"):
-            raise ValueError("model response contains an unexpected duplicate BOM")
-        encoded = b"\xef\xbb\xbf" + encoded
-    return restore_whitespace(encoded)
 
 
 def refuse_append_inside_open_fence(original: bytes, encoding: str, target_path: str | Path) -> None:
