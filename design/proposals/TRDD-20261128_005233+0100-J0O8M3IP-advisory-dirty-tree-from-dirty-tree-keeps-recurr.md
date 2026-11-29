@@ -3,7 +3,7 @@ trdd-id: J0O8M3IP
 title: ADVISORY-DIRTY-TREE from dirty-tree keeps recurring in the findings ledger and no ticket or TRDD tracks it
 column: refused
 created: 2026-11-28T00:52:33+0100
-updated: 2026-11-29T06:08:53+0100
+updated: 2026-11-29T06:22:36+0100
 current-owner: janitor
 task-type: bugfix
 severity: low
@@ -62,3 +62,4 @@ path, and closes the ticket with an explicit status.
 
 - 2026-11-29: owner chose "Move to docs_dev/". todos.md, implementation_plan.md and docs/implementation-evidence.md (from the late orchestrator) were moved to the gitignored docs_dev/late-orchestrator/. Per the janitor session, the janitor withdraws this card itself once the tree is clean.
 - 2026-11-29T06:08:53+0100 — REFUSED by main-agent@fastedit. withdrawn by main-agent@fastedit with the janitor retract semantics, on the owner's choice and the janitor session's confirmation: condition gone: the three late-orchestrator files are in the gitignored docs_dev/ and git status is clean at 47ef5d9. If the tree stays dirty again, the janitor proposes it with a new id..
+- 2026-11-29 correction: the earlier line "the janitor withdraws this card itself" was wrong. The janitor session later said ledger-to-card cards are not withdrawn automatically, and main-agent@fastedit withdrew this card by hand in fc81616.

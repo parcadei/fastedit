@@ -3,7 +3,7 @@ trdd-id: D2PY6EQT
 title: ADVISORY-CLAUDEMD-MIGRAT from claudemd-migration-queue keeps recurring in the findings ledger and no ticket or TRDD tracks it
 column: proposal
 created: 2026-11-27T10:20:11+0100
-updated: 2026-11-29T06:07:52+0100
+updated: 2026-11-29T06:22:36+0100
 current-owner: janitor
 task-type: bugfix
 severity: low
@@ -60,3 +60,4 @@ path, and closes the ticket with an explicit status.
 ## Approval log
 
 - 2026-11-29: owner chose "Approve the ticket" and asked for the janitor session confirmation first. The janitor session answered NO: the queue consumer scripts/hooks/post-compact-resume.py was removed in janitor 3.10.0, so the queue never drains, and approving would only rewrite CLAUDE.md and reset every session prompt cache. It fixes the detector and withdraws this card itself. Not approved.
+- 2026-11-29 correction: the janitor session later said the removed post-compact hook is only part of the cause. The queue also failed to drain before janitor 3.10.0, for a cause not yet found, tracked as TRDD-5AFVXQKS in the janitor project. The janitor does not edit files in this repository, so once that fix ships, a session working on this repository withdraws this card by hand with the same marker method used for E5YMLIL1.
