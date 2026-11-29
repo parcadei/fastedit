@@ -988,12 +988,12 @@ verify_grammars() {
 
 # The skill axis of the postflight, reported as honestly as the grammar axis:
 # what was actually verified on this machine, never what we hope happened.
-# Two checks. The bounded `skills list` is digested to ONE line, because a
-# full dump would bury the one fact the reader needs. Then the installed
-# SKILL.md is compared byte for byte with the source the add was given: a
-# listing proves that a skill named fastedit exists, not that it holds this
-# release's content (an older copy lists the same). Real runs only: the
-# listing is a live npx call and a dry run must stay hermetic.
+# The installed SKILL.md is compared byte for byte with the source the add
+# was given. There is no `npx skills list -g` step: a listing proves only that
+# some skill named fastedit exists (an older copy lists the same), and on
+# 2026-11-29 it ran past its 60 s bound on a machine with 894 global skills,
+# so the postflight called a byte-identical skill NOT FOUND. Real runs only,
+# like the add itself.
 verify_agent_skill() {
   if [[ "$NO_SKILL" -eq 1 ]]; then
     echo "agent skill: skipped (--no-skill)"
@@ -1003,23 +1003,11 @@ verify_agent_skill() {
     echo "agent skill: skipped (npx not found)"
     return 0
   fi
-  local list_out status=0
-  list_out=$(run_bounded 60 npx --yes skills list -g 2>&1) || status=$?
-  if [[ "$status" -ne 0 ]]; then
-    echo "warning: could not list installed agent skills ('npx skills list -g' exited ${status})." >&2
-    echo "agent skill: NOT FOUND (see warnings above)"
-    return 0
-  fi
-  if ! grep -qw fastedit <<<"$list_out"; then
-    echo "warning: the agent skill install reported success, but 'npx skills list -g' does not list fastedit." >&2
-    echo "agent skill: NOT FOUND (see warnings above)"
-    return 0
-  fi
   local src dst
   src="$(skill_source_dir)/SKILL.md"
   dst="${SKILL_INSTALL_DIR}/SKILL.md"
   if [[ ! -f "$dst" ]]; then
-    echo "warning: 'npx skills list -g' lists fastedit, but ${dst} does not exist." >&2
+    echo "warning: ${dst} does not exist after the skill install." >&2
     echo "agent skill: NOT FOUND (see warnings above)"
     return 0
   fi
@@ -1457,7 +1445,7 @@ else
   # The agent skill goes last: the package is in place and the model question
   # is settled, so a tolerated skill failure is reported against an install
   # that already succeeded. The postflight line for it prints right after —
-  # real runs only, since the listing is a live npx call and a dry run must
+  # real runs only, since the add is a live npx call and a dry run must
   # stay hermetic.
   install_agent_skill
   if [[ "$DRY_RUN" -eq 0 ]]; then

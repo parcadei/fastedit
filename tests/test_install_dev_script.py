@@ -187,6 +187,7 @@ def _stub_toolchain(
     with_npx: bool = True,
     npx_add_fails: bool = False,
     npx_add_writes_stale: bool = False,
+    npx_list_fails: bool = False,
 ) -> dict[str, str]:
     """A fake uv/pipx/pip3/fastedit/npx PATH so a REAL (non-dry-run) installer
     run can be exercised hermetically.
@@ -198,8 +199,10 @@ def _stub_toolchain(
     npx stub answers `skills add` with success, copying "<dir>/SKILL.md" to
     "$HOME/.claude/skills/fastedit/SKILL.md" the way the real skills CLI does
     (npx_add_writes_stale writes the single line "stale skill copy" there
-    instead, a differing older copy), and `skills list -g` with an installed
-    fastedit skill, so the agent-skill axis is hermetic too;
+    instead, a differing older copy). The postflight no longer calls
+    `skills list -g`; the stub still answers it (an installed fastedit skill,
+    or exit 124 with no output under npx_list_fails) so a test can show that a
+    failing listing changes nothing, and the agent-skill axis stays hermetic;
     with_npx=False drops it entirely to test the npx-missing path (PATH keeps
     only /usr/bin:/bin beyond the stubs, where no node lives on this machine),
     and npx_add_fails makes `skills add` exit non-zero with `skills list -g`
@@ -260,6 +263,10 @@ def _stub_toolchain(
                 + "  exit 0\n"
             )
             list_body = '  echo "  fastedit   (agent skill, global)"\n  exit 0\n'
+        if npx_list_fails:
+            # The real listing timed out (exit 124, no output) on a machine
+            # with many global skills; the postflight must not depend on it.
+            list_body = "  exit 124\n"
         (fake / "npx").write_text(
             "#!/bin/bash\n"
             'if [[ "$2" == "skills" && "$3" == "add" ]]; then\n'
@@ -1000,6 +1007,19 @@ class TestAgentSkillInstall:
         assert "identical to" in result.stdout
         installed = home / ".claude" / "skills" / "fastedit" / "SKILL.md"
         assert installed.read_bytes() == (REPO_ROOT / "skills" / "fastedit" / "SKILL.md").read_bytes()
+
+    def test_a_hanging_skills_listing_cannot_fail_the_postflight(self, tmp_path: Path) -> None:
+        """The postflight verifies the skill by comparing bytes, never by `skills
+        list -g` (which exited 124 under its bound on a machine with 894 global
+        skills and made a byte-identical skill read NOT FOUND): a listing that
+        fails must change nothing."""
+        home = tmp_path / "listfail-home"
+        home.mkdir()
+        env = {**_stub_toolchain(tmp_path, npx_list_fails=True), "HOME": str(home)}
+        result = run("--ref", "feat/create-file", "--no-model", env_extra=env)
+        assert result.returncode == 0, result.stderr
+        assert "agent skill: installed (claude-code, global), identical to" in result.stdout
+        assert "could not list" not in result.stderr
 
     def test_postflight_reports_the_targeted_agent_id(self) -> None:
         """The installer targets exactly ONE agent, spelled in the agent-id
