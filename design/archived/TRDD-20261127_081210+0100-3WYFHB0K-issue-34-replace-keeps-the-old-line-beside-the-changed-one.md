@@ -1,10 +1,10 @@
 ---
 trdd-id: 3WYFHB0K
 title: Issue 34 replace keeps the old line beside the changed one
-column: human_review
-status: tasked
+column: complete
+status: archived
 created: 2026-11-27T08:12:10+0100
-updated: 2026-11-27T09:26:19+0100
+updated: 2026-11-29T05:15:40+0100
 current-owner: main-agent@fastedit
 created-by: main-agent@fastedit
 task-type: bugfix
@@ -37,7 +37,12 @@ Encode the five variants of the issue as one parametrized test first, trace the 
 ## Approval log
 
 - 2026-11-27T08:12:10+0100 — MANDATE issued by main-agent@fastedit (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-11-29T05:15:40+0100 — COMPLETE by main-agent@fastedit. shipped in fastedit 0.6.0 (tag v0.6.0) and 0.6.1 (tag v0.6.1, febff44, branch main).
 
 ## Decision (2026-11-27)
 
 The leading restated run skips pure-insertion lines (narrowed from judging every gap, which would refuse faithful partial-insertion snippets under preserve-by-default). Deeper root cause: the gate justified a drop by rename pairing or unique key that the deterministic splice never performed; the gate now refuses when a justified-replaced original survives in the splice. Follow-up: only the first dropping gap after the leading run is judged.
+
+## Closing evidence
+
+- 2026-11-29: shipped in fastedit 0.6.0 (tag v0.6.0) and 0.6.1 (tag v0.6.1, febff44, branch main). The default tier passed at febff44. GitHub issue #34 is closed with a comment.

@@ -1,10 +1,10 @@
 ---
 trdd-id: 1CBF6AFC
 title: Release 0.6.0 as an independent fork installed from main
-column: backburner
-status: tasked
+column: complete
+status: archived
 created: 2026-11-29T04:05:29+0100
-updated: 2026-11-29T04:05:29+0100
+updated: 2026-11-29T05:16:57+0100
 current-owner: main-agent@fastedit
 created-by: main-agent@fastedit
 task-type: infra
@@ -15,6 +15,7 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@fastedit
 approval-datetime: 2026-11-29T04:05:29+0100
+implementation-commits: [ba8c9c7, 7ccbe4f, 5954dc8, 215f7c0, 75a61c8, 2c889dd, febff44]
 ---
 
 # Release 0.6.0 as an independent fork installed from main
@@ -43,3 +44,18 @@ This card covers the release half of that goal: distribution, install, docs, ver
 ## Approval log
 
 - 2026-11-29T04:05:29+0100 — MANDATE issued by main-agent@fastedit (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-11-29T05:16:57+0100 — COMPLETE by main-agent@fastedit. released as 0.6.0 and 0.6.1 and deployed.
+
+## Acceptance
+
+- [x] fastedit checks for releases against the fork's main, not PyPI (ba8c9c7).
+- [x] The installer installs from main and verifies the agent skill byte for byte (7ccbe4f, 5954dc8, 2c889dd).
+- [x] README, the skill, CONTRIBUTING and --help say the fork installs only from GitHub with the installer (215f7c0).
+- [x] Released, pushed and deployed on this machine with the skill verified (v0.6.0 at 0691f78, v0.6.1 at febff44).
+
+## Closing evidence
+
+- 2026-11-29: tests at febff44: default tier 3211 passed, 41 skipped; llm tier at 75a61c8: 28 passed, 35 stress tests skipped (they need FASTEDIT_RUN_STRESS=1).
+- 2026-11-29: deploy on this machine: the raw main scripts/install-dev.sh, byte-identical to febff44, piped into bash from an empty folder with a clean environment. Installer exit 0; managed clone ~/.fastedit/src at febff44 on main; uv receipt editable = ~/.fastedit/src with mlx, mcp, all-grammars; ~/.local/bin/fastedit --version prints 0.6.1; the installer printed 'agent skill: installed (claude-code, global), identical to'; ~/.claude/skills/fastedit/SKILL.md is byte-identical to febff44:skills/fastedit/SKILL.md; fastedit doctor exits 0 with tldr on PATH.
+- 2026-11-29: found on the way and fixed: a piped run printed 'BASH_SOURCE[0]: unbound variable' (5954dc8); the postflight's skills listing timed out with 894 global skills and called an identical skill NOT FOUND (2c889dd, released as 0.6.1). GitHub issues 25 to 40 are closed with comments.
+- 2026-11-29: not done: ~/.agents/skills/fastedit/SKILL.md is an older copy that the installer does not target; it was left untouched.

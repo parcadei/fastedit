@@ -1,10 +1,10 @@
 ---
 trdd-id: YYECCRXW
 title: Issue 33 undo past the 5-step limit says no undo history
-column: human_review
-status: tasked
+column: complete
+status: archived
 created: 2026-11-27T08:12:09+0100
-updated: 2026-11-27T12:56:07+0100
+updated: 2026-11-29T05:15:36+0100
 current-owner: main-agent@fastedit
 created-by: main-agent@fastedit
 task-type: bugfix
@@ -39,6 +39,7 @@ Persist a per-file pruned-steps record; undo names the 5-step limit when history
 
 - 2026-11-27T08:12:09+0100 — MANDATE issued by main-agent@fastedit (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-11-27T12:56:07+0100 — column → human_review. fixed in a2d255e
+- 2026-11-29T05:15:36+0100 — COMPLETE by main-agent@fastedit. shipped in fastedit 0.6.0 (tag v0.6.0) and 0.6.1 (tag v0.6.1, febff44, branch main).
 
 ## Implementation plan (2026-11-27)
 
@@ -52,3 +53,7 @@ Tests: tests/test_issue33_undo_pruned_history.py with the CLI reproducer (7 inse
 2026-11-27: a2d255e. The store counts dropped steps in <hash>.pruned (aged out after 24 h with the backups); CLI undo and MCP fast_undo name the 5-edit limit when the history is exhausted, and warn on the undo that consumes the last surviving backup while earlier steps were pruned.
 Decision: the pruned-steps record is advisory. A record that cannot be read, parsed or written is logged and counted as 0, and never blocks an edit, an undo or opening the store. This is a deliberate exception to the fail-fast rule: an earlier fail-loud draft lost the popped backup in the MCP undo and failed every save past the cap. The owner can overrule it.
 Tests: tests/test_issue33_undo_pruned_history.py (13 tests): the CLI reproducer, never-edited and within-limit messages, the store count and its ageing, the MCP warning and limit message, the count surviving a later edit, and damaged, unreadable, unwritable and unremovable records.
+
+## Closing evidence
+
+- 2026-11-29: shipped in fastedit 0.6.0 (tag v0.6.0) and 0.6.1 (tag v0.6.1, febff44, branch main). The default tier passed at febff44. GitHub issue #33 is closed with a comment.

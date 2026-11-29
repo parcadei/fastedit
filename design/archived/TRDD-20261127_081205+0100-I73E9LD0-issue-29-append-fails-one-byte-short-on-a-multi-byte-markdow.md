@@ -1,10 +1,10 @@
 ---
 trdd-id: I73E9LD0
 title: Issue 29 append fails one byte short on a multi-byte Markdown list
-column: human_review
-status: tasked
+column: complete
+status: archived
 created: 2026-11-27T08:12:05+0100
-updated: 2026-11-27T09:25:40+0100
+updated: 2026-11-29T05:15:01+0100
 current-owner: main-agent@fastedit
 created-by: main-agent@fastedit
 task-type: bugfix
@@ -35,3 +35,8 @@ Source: https://github.com/Emasoft/fastedit/issues/29
 ## Approval log
 
 - 2026-11-27T08:12:05+0100 — MANDATE issued by main-agent@fastedit (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-11-29T05:15:01+0100 — COMPLETE by main-agent@fastedit. shipped in fastedit 0.6.0 (tag v0.6.0) and 0.6.1 (tag v0.6.1, febff44, branch main).
+
+## Closing evidence
+
+- 2026-11-29: shipped in fastedit 0.6.0 (tag v0.6.0) and 0.6.1 (tag v0.6.1, febff44, branch main). The default tier passed at febff44. GitHub issue #29 is closed with a comment.

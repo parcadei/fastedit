@@ -1,10 +1,10 @@
 ---
 trdd-id: BK68GALA
 title: tree_sitter Language built from an int pointer is deprecated for the Dockerfile and Perl grammars
-column: backburner
-status: tasked
+column: complete
+status: archived
 created: 2026-11-28T20:37:23+0100
-updated: 2026-11-29T04:46:03+0100
+updated: 2026-11-29T05:13:52+0100
 current-owner: main-agent@fastedit
 created-by: main-agent@fastedit
 task-type: bugfix
@@ -42,6 +42,7 @@ Which fix: newer grammar packages that return a capsule (not yet checked), loadi
 ## Approval log
 
 - 2026-11-28T20:37:23+0100 — MANDATE issued by main-agent@fastedit (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-11-29T05:13:52+0100 — COMPLETE by main-agent@fastedit. fixed in ccbf552; shipped in fastedit 0.6.0 (tag v0.6.0) and 0.6.1 (tag v0.6.1, febff44, branch main).
 
 ## Closing evidence
 

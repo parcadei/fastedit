@@ -1,10 +1,10 @@
 ---
 trdd-id: G075U0WS
 title: Issue 28 keep-marker inside Markdown inline code refuses a section replace
-column: human_review
-status: tasked
+column: complete
+status: archived
 created: 2026-11-27T08:12:05+0100
-updated: 2026-11-27T12:56:26+0100
+updated: 2026-11-29T05:14:57+0100
 current-owner: main-agent@fastedit
 created-by: main-agent@fastedit
 task-type: bugfix
@@ -39,6 +39,7 @@ Decide mid-line markers only where the snippet language has that line-comment op
 
 - 2026-11-27T08:12:05+0100 — MANDATE issued by main-agent@fastedit (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-11-27T12:56:26+0100 — column → human_review. fixed in 40e337b
+- 2026-11-29T05:14:57+0100 — COMPLETE by main-agent@fastedit. shipped in fastedit 0.6.0 (tag v0.6.0) and 0.6.1 (tag v0.6.1, febff44, branch main).
 
 ## Implementation plan (2026-11-27)
 
@@ -54,3 +55,7 @@ Correction: the plan line saying a mid-line marker is content in every language 
 Shipped: markers.INLINE_SPAN_DELIMITERS (only the Markdown backtick) and mask_inline_spans blank each span opened and closed on one line before the mid-line comment scan; every comment opener stays active in every language; snippet_has_keep_marker takes the language, which cli._try_deterministic_replace passes.
 Accepted limits: a marker in bare prose without backticks still refuses (loud); a real marker inside a paired span passes as content.
 Tests: tests/test_issue28_keep_marker_language.py (40 cases), the file name the plan gave.
+
+## Closing evidence
+
+- 2026-11-29: shipped in fastedit 0.6.0 (tag v0.6.0) and 0.6.1 (tag v0.6.1, febff44, branch main). The default tier passed at febff44. GitHub issue #28 is closed with a comment.

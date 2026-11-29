@@ -1,10 +1,10 @@
 ---
 trdd-id: KGSHKTOS
 title: Issue 38 create content at-path converts CRLF to LF
-column: human_review
-status: tasked
+column: complete
+status: archived
 created: 2026-11-27T13:00:59+0100
-updated: 2026-11-28T18:45:59+0100
+updated: 2026-11-29T05:16:16+0100
 current-owner: main-agent@fastedit
 created-by: main-agent@fastedit
 task-type: bugfix
@@ -40,6 +40,7 @@ Source: https://github.com/Emasoft/fastedit/issues/38
 
 - 2026-11-27T13:00:59+0100 — MANDATE issued by main-agent@fastedit (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-11-27T13:23:54+0100 — column → human_review. fixed in fdd2988
+- 2026-11-29T05:16:16+0100 — COMPLETE by main-agent@fastedit. shipped in fastedit 0.6.0 (tag v0.6.0) and 0.6.1 (tag v0.6.1, febff44, branch main).
 
 ## Implementation
 
@@ -47,3 +48,7 @@ Source: https://github.com/Emasoft/fastedit/issues/38
 Fix: a keep_line_endings flag makes _read_text_arg_file decode the raw bytes; only create sets it, so edit snippets keep the universal-newline read. The create line count and the auto-read note count lines with split_lines_keepends, so a bare-CR file is not reported as one line.
 Docs say file or stdin content keeps its line endings, not byte for byte: create --force over a file with a UTF-8 BOM restores the BOM.
 Tests: tests/test_issue38_create_at_path_line_endings.py (5 cases; 4 failed before the fix); test_cli, test_cli_create_duplicate, test_issue35, test_issue37 and test_issue26_27_32_line_terminators pass.
+
+## Closing evidence
+
+- 2026-11-29: shipped in fastedit 0.6.0 (tag v0.6.0) and 0.6.1 (tag v0.6.1, febff44, branch main). The default tier passed at febff44. GitHub issue #38 is closed with a comment.

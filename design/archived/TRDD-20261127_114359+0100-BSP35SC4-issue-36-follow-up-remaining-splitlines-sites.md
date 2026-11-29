@@ -1,10 +1,10 @@
 ---
 trdd-id: BSP35SC4
 title: Issue 36 follow-up remaining splitlines sites
-column: backburner
-status: tasked
+column: complete
+status: archived
 created: 2026-11-27T11:43:59+0100
-updated: 2026-11-27T12:56:33+0100
+updated: 2026-11-29T05:14:31+0100
 current-owner: main-agent@fastedit
 created-by: main-agent@fastedit
 task-type: bugfix
@@ -15,6 +15,7 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@fastedit
 approval-datetime: 2026-11-27T11:43:59+0100
+implementation-commits: [63932ac]
 ---
 
 # Issue 36 follow-up remaining splitlines sites
@@ -22,6 +23,7 @@ approval-datetime: 2026-11-27T11:43:59+0100
 ## Approval log
 
 - 2026-11-27T11:43:59+0100 — MANDATE issued by main-agent@fastedit (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-11-29T05:14:31+0100 — COMPLETE by main-agent@fastedit. shipped in fastedit 0.6.0 (tag v0.6.0) and 0.6.1 (tag v0.6.1, febff44, branch main).
 
 ## Site classification (2026-11-27)
 
@@ -35,3 +37,11 @@ Snippet or extracted file-span text, classified as not file-addressed by INFEREN
 Risk in the inferred group: a line looked up by a tree-sitter row (tail_target:29 indexes the snippet by first_line; snippet_analysis:414 passes a line count to the AST extractor) misaligns when that text holds U+2028; every site in the group needs a read before this card closes.
 Comment or docstring mentions only, no code: chunked_merge:2891, split_join:56, 103 and 108, text_heuristics:30 and 32.
 Test gap: split_csv_rows was switched in 84fe46e without a dedicated U+2028 test (delete, move, split_by_lines and split_markdown_headings have one).
+
+## Acceptance
+
+- [x] Every site that splits file or snippet text uses the CR/LF line model, and the remaining str.splitlines() calls are pinned by a test (63932ac).
+
+## Closing evidence
+
+- 2026-11-29: 63932ac converted every remaining site that splits file or snippet text to split_join.split_lines or split_lines_keepends (67 rewrites in 15 files). The str.splitlines() calls left read machine-written text; tests/test_issue36_splitlines_sites.py pins that list and replays a U+2028 replace on the deterministic path. The default tier passed at febff44.

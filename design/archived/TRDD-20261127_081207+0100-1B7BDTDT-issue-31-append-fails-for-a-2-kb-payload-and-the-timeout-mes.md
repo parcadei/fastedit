@@ -1,10 +1,10 @@
 ---
 trdd-id: 1B7BDTDT
 title: Issue 31 append fails for a 2 KB payload and the timeout message names no limit
-column: human_review
-status: tasked
+column: complete
+status: archived
 created: 2026-11-27T08:12:07+0100
-updated: 2026-11-27T09:26:09+0100
+updated: 2026-11-29T05:15:25+0100
 current-owner: main-agent@fastedit
 created-by: main-agent@fastedit
 task-type: bugfix
@@ -38,3 +38,8 @@ Hermetic placement removes the worker, so `--timeout`, `--max-attempts`, `--mode
 ## Approval log
 
 - 2026-11-27T08:12:07+0100 — MANDATE issued by main-agent@fastedit (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-11-29T05:15:25+0100 — COMPLETE by main-agent@fastedit. shipped in fastedit 0.6.0 (tag v0.6.0) and 0.6.1 (tag v0.6.1, febff44, branch main).
+
+## Closing evidence
+
+- 2026-11-29: shipped in fastedit 0.6.0 (tag v0.6.0) and 0.6.1 (tag v0.6.1, febff44, branch main). The default tier passed at febff44. GitHub issue #31 is closed with a comment.

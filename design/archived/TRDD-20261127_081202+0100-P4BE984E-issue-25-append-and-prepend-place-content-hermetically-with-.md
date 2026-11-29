@@ -1,10 +1,10 @@
 ---
 trdd-id: P4BE984E
 title: Issue 25 append and prepend place content hermetically with normalized separator and whitespace
-column: human_review
-status: tasked
+column: complete
+status: archived
 created: 2026-11-27T08:12:02+0100
-updated: 2026-11-28T20:12:26+0100
+updated: 2026-11-29T05:14:38+0100
 current-owner: main-agent@fastedit
 created-by: main-agent@fastedit
 task-type: feature
@@ -24,6 +24,7 @@ implementation-commits: [336a810, 92d0e4c]
 NEXT ACTION: none for the agent. Owner: review the Acceptance and Evidence sections below, then close issues 25, 29, 30 and 31 on GitHub. The `append` and `prepend` commands are hermetic: implemented in 336a810, tests hardened in 92d0e4c. Commit 336a810 also covers issues 29, 30 and both halves of 31 (the payload failure and the timeout message in `supervised_worker.py`); their cards are TRDD-I73E9LD0, TRDD-UR91DEJL and TRDD-1B7BDTDT. Not covered: batch-job append and prepend still go through the model echo step (TRDD-2DHO00TW, backburner); the body section Not covered lists the rest.
 
 Source: https://github.com/Emasoft/fastedit/issues/25 (feature request plus owner correction comment).
+2026-11-29: shipped in fastedit 0.6.0 (tag v0.6.0) and 0.6.1 (tag v0.6.1, febff44, branch main). The batch-job gap named above is closed by TRDD-2DHO00TW (8340e73, f66b327). GitHub issues 25, 29, 30 and 31 are closed.
 
 ## State on 2026-11-27
 `fastedit append` and `prepend` exist on branch feat/create-file (commits 36de170..cd8cf00), but every placement is computed deterministically by `inference/append_plan.py` and `boundary_edit._expected_insert` (separator, final newline, EOL, trailing-whitespace strip, Markdown list indent), and `boundary_validation.validate_insertion` accepts a model candidate only when it equals original + expected insertion byte for byte. ✓ VERIFIED by reading `boundary_edit.py`, `boundary_merge.py`, `boundary_validation.py`. The model therefore adds no information: it can only reproduce the bytes already known, or fail (#29, #30, #31).
@@ -44,7 +45,12 @@ YAML/TOML enclosing-block indentation inference and JSON key/value vs element si
 ## Approval log
 
 - 2026-11-27T08:12:02+0100 — MANDATE issued by main-agent@fastedit (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-11-29T05:14:38+0100 — COMPLETE by main-agent@fastedit. shipped in fastedit 0.6.0 (tag v0.6.0) and 0.6.1 (tag v0.6.1, febff44, branch main).
 
 ## Evidence
 
 - 2026-11-28: on a scratch copy of the acceptance probe (`# Notes\n\n- one\n`), `fastedit append probe.md --content "- two"` exited 0 with 0 tokens; `fastedit diff` showed only `+- two`; `fastedit undo` exited 0 and `cmp` against the saved original matched byte for byte.
+
+## Closing evidence
+
+- 2026-11-29: shipped in fastedit 0.6.0 (tag v0.6.0) and 0.6.1 (tag v0.6.1, febff44, branch main). The default tier passed at febff44. GitHub issue 25 is closed with a comment.
