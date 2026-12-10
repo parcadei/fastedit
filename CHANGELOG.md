@@ -2,6 +2,15 @@
 
 All notable changes to FastEdit are documented in this file. Format: [Keep a Changelog](https://keepachangelog.com/).
 
+## 0.5.1 — 2026-12-10
+
+### Fixed
+- **`fastedit-mcp` now works with mcp SDK v2** (#8) — the server migrated from `FastMCP` (removed in SDK 2.x; installing `[mcp]` today resolves to mcp 2.x and reproduced a hard `ModuleNotFoundError: No module named 'mcp.server.fastmcp'`) to `MCPServer`. Tool functions now receive request context via v2's signature injection (`ctx: Context | None = None` parameter) instead of the removed `mcp.get_context()` call. Existing installs on an already-resolved environment keep working until they upgrade; upgrading re-resolves under the new constraint and picks up the migrated code — no break path.
+
+### Changed
+- **`[mcp]` extra now depends directly on `mcp>=2,<3`** (previously `fastmcp>=0.4.0`) — nothing in the repo uses the `fastmcp` package API, so a direct SDK pin is simpler and honest; the `<3` ceiling guards against future major drift.
+- **`fastedit doctor` MCP checks now validate the real dependency** — checks importability of the `mcp` module (labeled "mcp SDK") and adds an import check for the server module itself, so the exact class of bug behind #8 is caught at diagnostic time instead of on first client connect.
+
 ## 0.5.0 — 2026-04-23
 
 ### Added

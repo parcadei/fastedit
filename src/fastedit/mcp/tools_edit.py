@@ -6,6 +6,8 @@ import asyncio
 import json
 from pathlib import Path
 
+from mcp.server.mcpserver.context import Context
+
 from ..data_gen.ast_analyzer import detect_language
 from ..inference.chunked_merge import BatchEdit, batch_chunked_merge, chunked_merge
 from ..update_check import get_update_notice_async
@@ -72,9 +74,9 @@ async def fast_edit(
     after: str = "",
     replace: str = "",
     preserve_siblings: bool = False,
+    ctx: Context | None = None,
 ) -> str:
     """Apply an edit snippet to a file using the local FastEdit model."""
-    ctx = mcp.get_context()
     lc = ctx.request_context.lifespan_context
     backend_kind: str = lc["backend_kind"]
     backend = lc["backend"]
@@ -234,9 +236,8 @@ async def fast_edit(
         "replace= auto-preserves the target's signature (do not repeat it in the snippet)."
     ),
 )
-async def fast_batch_edit(file_path: str, edits: str) -> str:
+async def fast_batch_edit(file_path: str, edits: str, ctx: Context | None = None) -> str:
     """Apply multiple sequential edits to a file in one call."""
-    ctx = mcp.get_context()
     lc = ctx.request_context.lifespan_context
     backend_kind: str = lc["backend_kind"]
     backend = lc["backend"]
@@ -334,9 +335,8 @@ async def fast_batch_edit(file_path: str, edits: str) -> str:
         "Files are processed sequentially so cross-file dependencies work correctly."
     ),
 )
-async def fast_multi_edit(file_edits: str) -> str:
+async def fast_multi_edit(file_edits: str, ctx: Context | None = None) -> str:
     """Apply sequential edits across multiple files in one call."""
-    ctx = mcp.get_context()
     lc = ctx.request_context.lifespan_context
     backend_kind: str = lc["backend_kind"]
     backend = lc["backend"]

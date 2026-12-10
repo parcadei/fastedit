@@ -5,6 +5,8 @@ from __future__ import annotations
 import difflib
 from pathlib import Path
 
+from mcp.server.mcpserver.context import Context
+
 from ..data_gen.ast_analyzer import detect_language
 from ..inference.chunked_merge import delete_symbol, move_symbol
 from ..inference.rename import do_rename_ast
@@ -22,7 +24,7 @@ from .server import _atomic_write, mcp
         "Use this instead of fast_edit when removing entire symbols."
     ),
 )
-async def fast_delete(file_path: str, symbol: str, force: bool = False) -> str:
+async def fast_delete(file_path: str, symbol: str, force: bool = False, ctx: Context | None = None) -> str:
     """Remove a function, method, or class from a file using AST analysis.
     When ``force`` is False (default) the tool first runs `tldr references`
     at project scope. If the symbol is still called/imported from other
@@ -38,7 +40,6 @@ async def fast_delete(file_path: str, symbol: str, force: bool = False) -> str:
         check_cross_file_callers,
         format_refusal_message,
     )
-    ctx = mcp.get_context()
     lc = ctx.request_context.lifespan_context
     backups: dict = lc["backups"]
     file_locks: dict = lc["file_locks"]
@@ -98,9 +99,8 @@ async def fast_delete(file_path: str, symbol: str, force: bool = False) -> str:
         "deterministic. Use this for code reorganization and refactoring."
     ),
 )
-async def fast_move(file_path: str, symbol: str, after: str) -> str:
+async def fast_move(file_path: str, symbol: str, after: str, ctx: Context | None = None) -> str:
     """Move a symbol to after another symbol using AST analysis."""
-    ctx = mcp.get_context()
     lc = ctx.request_context.lifespan_context
     backups: dict = lc["backups"]
     file_locks: dict = lc["file_locks"]
@@ -150,7 +150,7 @@ async def fast_move(file_path: str, symbol: str, after: str) -> str:
         "Pass dry_run=True to preview without writing."
     ),
 )
-async def fast_rename(file_path: str, old_name: str, new_name: str, dry_run: bool = False) -> str:
+async def fast_rename(file_path: str, old_name: str, new_name: str, dry_run: bool = False, ctx: Context | None = None) -> str:
     """Rename all AST-verified references to a symbol in a single file.
 
     Drives matching through ``tldr references <name> <file> --scope file``,
@@ -161,7 +161,6 @@ async def fast_rename(file_path: str, old_name: str, new_name: str, dry_run: boo
 
     Pass ``dry_run=True`` to preview what would change without writing any file.
     """
-    ctx = mcp.get_context()
     lc = ctx.request_context.lifespan_context
     backups: dict = lc["backups"]
     file_locks: dict = lc["file_locks"]
@@ -229,11 +228,11 @@ async def fast_rename_all(
     new_name: str,
     dry_run: bool = False,
     kind_filter: str | None = None,
+    ctx: Context | None = None,
 ) -> str:
     """Rename all occurrences of a symbol across a directory tree."""
     from ..inference.rename import do_cross_file_rename
 
-    ctx = mcp.get_context()
     lc = ctx.request_context.lifespan_context
     backups: dict = lc["backups"]
     file_locks: dict = lc["file_locks"]
@@ -286,9 +285,8 @@ async def fast_rename_all(
         "fast_rename, or fast_rename_all operation. One level of undo per file. Instant, no model."
     ),
 )
-async def fast_undo(file_path: str) -> str:
+async def fast_undo(file_path: str, ctx: Context | None = None) -> str:
     """Revert the last edit to a file. Backups persist to disk across restarts."""
-    ctx = mcp.get_context()
     lc = ctx.request_context.lifespan_context
     backups = lc["backups"]
     file_locks: dict = lc["file_locks"]
@@ -334,6 +332,7 @@ async def fast_move_to_file(
     to_file: str,
     after: str | None = None,
     dry_run: bool = False,
+    ctx: Context | None = None,
 ) -> str:
     """Move a symbol across files and rewrite every consumer's imports.
 
@@ -346,7 +345,6 @@ async def fast_move_to_file(
     from ..inference.caller_safety import _find_project_root
     from ..inference.move_to_file import move_to_file
 
-    ctx = mcp.get_context()
     lc = ctx.request_context.lifespan_context
     file_locks: dict = lc["file_locks"]
 

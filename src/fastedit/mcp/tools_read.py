@@ -7,6 +7,8 @@ import json
 import subprocess
 from pathlib import Path
 
+from mcp.server.mcpserver.context import Context
+
 from .server import mcp
 
 
@@ -184,9 +186,8 @@ def _compact_search(text: str) -> str:
         "cheaper than re-reading the whole file to verify an edit."
     ),
 )
-def fast_diff(file_path: str) -> str:
+def fast_diff(file_path: str, ctx: Context | None = None) -> str:
     """Show the diff between the pre-edit snapshot and current file."""
-    ctx = mcp.get_context()
     snapshots: dict = ctx.request_context.lifespan_context["snapshots"]
 
     path = Path(file_path)

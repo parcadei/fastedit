@@ -1,6 +1,6 @@
 [project]
 name = "fastedits"
-version = "0.5.0"
+version = "0.5.1"
 description = "AST-aware code editing — 45% fewer output tokens than unified diffs"
 requires-python = ">=3.11"
 license = {text = "MIT"}
@@ -35,7 +35,7 @@ vllm = [
     "vllm>=0.6.0",
 ]
 mcp = [
-    "fastmcp>=0.4.0",
+    "mcp>=2,<3",
 ]
 
 [project.scripts]
