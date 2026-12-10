@@ -13,8 +13,8 @@ VAL-M3-003: tests are regular pytest tests added to the default suite.
 
 These tests exercise the CLI (``fastedit edit``) because it shares the
 impact-check helper with the MCP ``fast_edit`` tool. The MCP tool is an
-async FastMCP coroutine that requires a live server context, so we lock
-down behavior through the thin CLI wrapper that uses the same helper.
+async SDK coroutine that requires a live server context, so we lock down
+behavior through the thin CLI wrapper that uses the same helper.
 """
 
 from __future__ import annotations

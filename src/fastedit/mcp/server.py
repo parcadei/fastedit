@@ -1,4 +1,4 @@
-"""MCP server core: FastMCP instance, lifespan, ModelPool, and entrypoint.
+"""MCP server core: MCPServer (mcp SDK v2) instance, lifespan, ModelPool, and entrypoint.
 
 Claude generates a compact edit snippet, this tool merges it into the
 original file locally via the in-process MLX engine (~250 tok/s on M3 Max).
@@ -29,7 +29,7 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
-from mcp.server.fastmcp import FastMCP
+from mcp.server import MCPServer
 
 from .backup import (  # noqa: F401 — re-export for existing importers
     BackupStore,
@@ -79,7 +79,7 @@ class ModelPool:
 
 
 @contextlib.asynccontextmanager
-async def lifespan(server: FastMCP):
+async def lifespan(server: MCPServer):
     """Load the configured merge backend at startup."""
     backend_kind = os.environ.get("FASTEDIT_BACKEND", "mlx").lower()
 
@@ -114,7 +114,7 @@ async def lifespan(server: FastMCP):
     }
 
 
-mcp = FastMCP(
+mcp = MCPServer(
     "fastedit",
     instructions=(
         "FastEdit merges compact code edits into source files via tree-sitter AST + a "

@@ -98,7 +98,14 @@ def _check_optional_dep(r: Report, label: str, module: str, extra: str) -> bool:
 def _check_backend_deps(r: Report) -> None:
     has_mlx = _check_optional_dep(r, "mlx backend", "mlx", "mlx")
     has_vllm = _check_optional_dep(r, "vllm backend", "vllm", "vllm")
-    has_mcp = _check_optional_dep(r, "mcp server (fastmcp)", "fastmcp", "mcp")
+    has_mcp = _check_optional_dep(r, "mcp SDK", "mcp", "mcp")
+
+    if has_mcp:
+        try:
+            importlib.import_module("fastedit.mcp.server")
+            r.add("mcp server", OK, "importable")
+        except Exception as e:
+            r.add("mcp server", WARN, f"server module failed to import ({e})")
 
     if not (has_mlx or has_vllm):
         r.add(
